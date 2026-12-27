@@ -1,0 +1,41 @@
+{
+  "timeZone": "Europe/Stockholm",
+  "runtimeVersion": "V8",
+  "dependencies": {
+    "enabledAdvancedServices": [
+      {
+        "userSymbol": "Calendar",
+        "serviceId": "calendar",
+        "version": "v3"
+      }
+    ]
+  },
+  "oauthScopes": [
+    "https://www.googleapis.com/auth/calendar.addons.execute",
+    "https://www.googleapis.com/auth/calendar.events.owned.readonly",
+    "https://www.googleapis.com/auth/script.external_request"
+  ],
+  "urlFetchWhitelist": [
+    "https://nagerholidays.com/api/v4/Holidays/"
+  ],
+  "addOns": {
+    "common": {
+      "name": "Vacation days",
+      "logoUrl": "https://www.gstatic.com/images/icons/material/system/2x/beach_access_black_48dp.png",
+      "openLinkUrlPrefixes": [
+        "https://www.google.com/calendar/",
+        "https://calendar.google.com/",
+        "https://nagerholidays.com/api"
+      ],
+      "layoutProperties": {
+        "primaryColor": "#00695C",
+        "secondaryColor": "#00796B"
+      }
+    },
+    "calendar": {
+      "homepageTrigger": {
+        "runFunction": "vacationHome"
+      }
+    }
+  }
+}
