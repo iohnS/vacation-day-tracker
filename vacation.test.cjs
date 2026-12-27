@@ -29,16 +29,31 @@ test('the setup guide matches both source files and permits holiday lookups', ()
   ]);
 });
 
-test('opening balance, vacation days earned on the first and year-end forecast', () => {
+test('only completed months add to the spendable balance', () => {
   const {earned_} = tracker;
-  assert.equal(earned_('2026-01-01', '2026-01-01'), 2);
+  assert.equal(earned_('2026-01-01', '2026-01-01'), 0);
   assert.equal(earned_('2026-01-02', '2026-01-31'), 0);
   assert.equal(earned_('2026-01-02', '2026-02-01'), 2);
-  assert.equal(earned_('2025-02-01', '2026-01-31'), 24);
-  assert.equal(report([]).balance, 11);
+  assert.equal(earned_('2025-02-01', '2026-01-31'), 22);
+  assert.equal(report([]).balance, 9);
   assert.equal(report([]).projected, 30);
   assert.equal(report([]).currentYear.expiring, 23);
   assert.equal(report([]).currentYear.carry, 6);
+});
+
+test('2.5 days per month starts on February 1 and December arrives exactly once', () => {
+  const opts = {...settings, opening: 0, monthlyRate: 2.5};
+  const on = today => tracker.calculate_(opts, today, '2027-12-31', []);
+  for (const [date, expected] of Object.entries({
+    '2026-01-01': 0, '2026-01-31': 0, '2026-02-01': 2.5, '2026-02-28': 2.5,
+    '2026-03-01': 5, '2026-12-01': 27.5, '2026-12-31': 27.5,
+    '2027-01-01': 7.5, '2027-01-31': 7.5, '2027-02-01': 10
+  })) assert.equal(on(date).balance, expected, date);
+  const dec = on('2026-12-31');
+  assert.equal(dec.currentYear.earned, 30);
+  assert.equal(dec.currentYear.expiring, 22.5);
+  assert.equal(on('2027-01-01').earnedThisYear, 0);
+  assert.equal(on('2027-01-01').currentYear.opening, 7.5);
 });
 
 test('opening days increase the forecast exactly once, including used and booked leave', () => {
@@ -77,8 +92,8 @@ test('weekends, holidays, an ongoing trip, and exclusive end dates', () => {
   const result = report([vacation('2026-02-27', '2026-03-07')], {...settings, excluded: ['2026-03-03']});
   assert.equal(result.used, 3);
   assert.equal(result.booked, 2);
-  assert.equal(result.balance, 8);
-  assert.equal(result.available, 6);
+  assert.equal(result.balance, 6);
+  assert.equal(result.available, 4);
   assert.equal(result.projected, 30);
   assert.equal(result.currentYear.expiring, 18);
   assert.equal(report([vacation('2026-02-28', '2026-03-02')]).used, 0);
@@ -89,18 +104,82 @@ test('overlap, rescheduling and deletion are reflected without double deductions
   const first = vacation('2026-03-02', '2026-03-05');
   const second = vacation('2026-03-04', '2026-03-07');
   const result = report([second, first]);
-  assert.equal(result.available, 6);
+  assert.equal(result.available, 4);
   assert.equal(result.trips[1].shared, 1);
-  assert.equal(report([second]).available, 8);
-  assert.equal(report([vacation('2026-03-05', '2026-03-08')]).available, 9);
-  assert.equal(report([]).available, 11);
+  assert.equal(report([second]).available, 6);
+  assert.equal(report([vacation('2026-03-05', '2026-03-08')]).available, 7);
+  assert.equal(report([]).available, 9);
 });
 
-test('dates outside the window are clipped and deficits remain visible', () => {
+test('dates outside the window are clipped and uncovered dates become unpaid', () => {
   const result = report([vacation('2025-12-24', '2026-01-03'), vacation('2027-12-31', '2028-01-04')]);
   assert.equal(result.used, 2);
   assert.equal(result.booked, 1);
-  assert.equal(report([vacation('2026-03-04', '2026-03-07')], {start: '2026-03-04', opening: 1}).available, -2);
+  const limited = report([vacation('2026-03-04', '2026-03-07')], {start: '2026-03-04', opening: 1});
+  assert.equal(limited.available, 0);
+  assert.equal(limited.currentYear.unpaidBooked, 2);
+  assert.equal(limited.currentYear.paidUsed, 1);
+});
+
+test('a ten-day January trip cannot draw on January earnings paid in February', () => {
+  const opts = {...settings, opening: 0, monthlyRate: 2.5};
+  const trip = vacation('2026-01-12', '2026-01-24');
+  for (const today of ['2026-01-01', '2026-01-14', '2026-01-31', '2026-02-01']) {
+    const r = tracker.calculate_(opts, today, '2027-12-31', [trip]);
+    assert.equal(r.trips[0].paid, 0);
+    assert.equal(r.trips[0].unpaid, 10);
+    assert.equal(r.available, today === '2026-02-01' ? 2.5 : 0);
+    assert.equal(r.currentYear.remaining, 30);
+    assert.equal(r.currentYear.expiring, 22.5);
+    assert.equal(r.currentYear.carry, 7.5);
+    if (today === '2026-01-14') {
+      assert.equal(r.currentYear.unpaidUsed, 3);
+      assert.equal(r.currentYear.unpaidBooked, 7);
+      assert.equal(r.balance, 0);
+    }
+  }
+});
+
+test('a month boundary makes new days available during the same event', () => {
+  const opts = {start: '2026-03-15', opening: 0.25, monthlyRate: 1.5};
+  const r = tracker.calculate_(opts, '2026-03-31', '2026-12-31', [vacation('2026-03-30', '2026-04-03')]);
+  assert.equal(r.trips[0].paid, 1.75);
+  assert.equal(r.trips[0].unpaid, 2.25);
+  assert.equal(r.currentYear.paidUsed, 0.25);
+  assert.equal(r.currentYear.paidBooked, 1.5);
+  assert.equal(r.currentYear.unpaidUsed, 1.75);
+  assert.equal(r.currentYear.unpaidBooked, 0.5);
+});
+
+test('earlier trips take priority and deleting them releases opening days for later trips', () => {
+  const opts = {...settings, opening: 2.5, monthlyRate: 2.5, country: 'SE'};
+  const first = vacation('2026-01-05', '2026-01-08');
+  const later = vacation('2026-01-07', '2026-01-12');
+  const run = events => tracker.calculate_(opts, '2026-01-02', '2026-12-31', events, ['2026-01-06']);
+  const [a, b] = run([later, first]).trips;
+  assert.equal(a.paid, 2);
+  assert.equal(a.skipped, 1);
+  assert.equal(b.shared, 1);
+  assert.equal(b.paid, 0.5);
+  assert.equal(b.unpaid, 1.5);
+  assert.equal(run([later]).trips[0].paid, 2.5);
+  assert.equal(run([later, {...first, status: 'cancelled'}]).trips[0].unpaid, 0.5);
+});
+
+test('unpaid December days never consume January earnings, and carryover funds January leave', () => {
+  const trip = vacation('2026-12-30', '2027-01-05');
+  const run = start => tracker.calculate_({start, opening: 0, monthlyRate: 1.5},
+    '2027-01-04', '2028-12-31', [trip]);
+  const december = run('2026-12-01');
+  assert.equal(december.trips[0].paid, 1.5);
+  assert.equal(december.trips[0].unpaid, 2.5);
+  assert.equal(december.currentYear.unpaidUsed, 0.5);
+  assert.equal(december.currentYear.opening, 1.5);
+  const carried = run('2026-10-01');
+  assert.equal(carried.trips[0].paid, 4);
+  assert.equal(carried.trips[0].unpaid, 0);
+  assert.equal(carried.currentYear.opening, 2.5);
+  assert.equal(carried.balance, 0.5);
 });
 
 test('day counts are stable across DST and leap days', () => {
@@ -108,6 +187,9 @@ test('day counts are stable across DST and leap days', () => {
   const leap = tracker.calculate_({start: '2024-02-01', opening: 0}, '2024-02-29',
     '2024-03-31', [vacation('2024-02-28', '2024-03-01')]);
   assert.equal(leap.used, 2);
+  assert.equal(leap.trips[0].unpaid, 2);
+  assert.equal(leap.balance, 0);
+  assert.equal(tracker.earned_('2024-02-01', '2024-03-01'), 2);
 });
 
 function form(start, opening, monthlyRate = '2', country = '') {
@@ -136,8 +218,8 @@ test('settings handle decimal commas, Nordic dropdown values and calendar dates'
 
 test('custom rates apply to current and future vacation days, including zero and mid-month starts', () => {
   const result = report([], {...settings, monthlyRate: 2.5});
-  assert.equal(result.earned, 7.5);
-  assert.equal(result.balance, 12.5);
+  assert.equal(result.earned, 5);
+  assert.equal(result.balance, 10);
   assert.equal(result.projected, 37.5);
   assert.equal(report([], {...settings, monthlyRate: 0}).projected, 0);
   assert.equal(report([], {...settings, monthlyRate: 0}).balance, 5);
@@ -147,11 +229,11 @@ test('custom rates apply to current and future vacation days, including zero and
 test('January drops unused January–September days and last year’s opening balance', () => {
   const jan = tracker.calculate_(settings, '2027-01-01', '2028-12-31', []);
   assert.equal(jan.expired, 23);
-  assert.equal(jan.balance, 8);
+  assert.equal(jan.balance, 6);
   assert.equal(jan.currentYear.opening, 6);
   const later = tracker.calculate_(settings, '2028-01-01', '2029-12-31', []);
   assert.equal(later.expired, 47);
-  assert.equal(later.balance, 8);
+  assert.equal(later.balance, 6);
   assert.equal(later.currentYear.opening, 6);
 });
 
@@ -165,7 +247,7 @@ test('use expiring days first, then reduce the October–December amount', () =>
   assert.equal(end.used, 20);
   assert.equal(end.currentYear.carry, 4);
   assert.equal(end.currentYear.expiring, 0);
-  assert.equal(tracker.calculate_(opts, '2027-01-01', '2028-12-31', many).balance, 6);
+  assert.equal(tracker.calculate_(opts, '2027-01-01', '2028-12-31', many).balance, 4);
 });
 
 test('cross-year trips cannot consume expired days or reduce this year twice', () => {
@@ -173,11 +255,11 @@ test('cross-year trips cannot consume expired days or reduce this year twice', (
   const before = tracker.calculate_(settings, '2026-12-30', '2027-12-31', [trip]);
   assert.equal(before.bookedThisYear, 1);
   assert.equal(before.booked, 3);
-  assert.equal(before.available, 28);
+  assert.equal(before.available, 26);
   assert.equal(before.currentYear.expiring, 22);
   assert.equal(before.projected, 28);
   const after = tracker.calculate_(settings, '2027-01-04', '2028-12-31', [trip]);
-  assert.equal(after.balance, 6);
+  assert.equal(after.balance, 4);
   assert.equal(after.expired, 22);
 });
 
@@ -190,8 +272,8 @@ test('future tracking dates defer the opening balance and skip earlier events', 
   assert.equal(result.earned, 0);
   assert.equal(result.booked, 1);
   assert.equal(result.currentYear.expiring, 4);
-  assert.equal(result.currentYear.carry, 5);
-  assert.equal(result.projected, 35);
+  assert.equal(result.currentYear.carry, 7.5);
+  assert.equal(result.projected, 37.5);
   assert.equal(tracker.calculate_(future, '2031-10-02', '2032-12-31', []).balance, 5);
 });
 
@@ -201,7 +283,7 @@ test('September and October earnings are separated even with a fractional monthl
   assert.equal(result.currentYear.carry, 6.75);
   const debt = tracker.calculate_({start: '2026-12-01', opening: -3}, '2027-01-01', '2028-12-31', []);
   assert.equal(debt.currentYear.opening, -1);
-  assert.equal(debt.balance, 1);
+  assert.equal(debt.balance, -1);
 });
 
 function holidayApi(fetchAll) {
@@ -288,21 +370,22 @@ test('Apps Script setup, paginated reads, refresh and invalid settings with fake
   calls.length = 0;
   app.saveVacationSettings({commonEventObject: {formInputs: form('2026-01-01', '5')}});
   assert.equal(pages, 2);
-  assert.ok(saw('9 days left to book'));
-  assert.ok(saw('Before expiry  <b>27 days</b>'));
+  assert.ok(saw('7 days left to book'));
+  assert.ok(saw('Earned so far  <b>4 days</b>'));
+  assert.ok(saw('Total earned in 2026  <b>+24 days</b>'));
   assert.ok(saw('<font color="#D93025"><b>Use by 31 Dec 2026 · 21 days</b></font>'));
-  assert.ok(saw('Starting days included  <b>5 days</b>'));
-  assert.ok(!saw('Carried from 2025'));
-  assert.ok(saw('Projected carryover to 2027  <b>6 days</b>'));
+  assert.ok(saw('Starting days  <b>5 days</b>'));
+  assert.ok(!saw('Starting days from 2025'));
   assert.ok(saw('Settings'));
-  for (const hidden of ['2027 year-end forecast', '2027 forecast', 'Opening balance', 'Vacation days per month', 'Holidays', '1 Jan 2026']) {
+  for (const hidden of ['Projected carryover', 'Before expiry', '2027', 'Opening balance', 'Vacation days per month', 'Holidays', '1 Jan 2026']) {
     assert.ok(!saw(hidden), hidden + ' should be absent from the summary');
   }
   assert.ok(saw('A &amp; B'));
+  assert.ok(saw('Paid 2 days · Unpaid 0 days'));
   assert.deepEqual(JSON.parse(saved), {...settings, monthlyRate: 2, country: ''});
   deleted = true;
   app.refreshVacation();
-  assert.ok(saw('11 days left to book'));
+  assert.ok(saw('9 days left to book'));
   app.editVacationSettings();
   app.saveVacationSettings({commonEventObject: {formInputs: form('bad', '5')}});
   assert.ok(saw('valid date'));
@@ -318,58 +401,77 @@ test('Apps Script setup, paginated reads, refresh and invalid settings with fake
   assert.ok(!saw('left to book'));
   unavailable = false;
   app.refreshVacation();
-  assert.ok(saw('11.5 days left to book'));
+  assert.ok(saw('9 days left to book'));
   assert.ok(saw('1 booked · 1 skipped'));
   saved = JSON.stringify({...settings, opening: 0, monthlyRate: 0});
   calls.length = 0;
   app.refreshVacation();
-  assert.ok(saw('No vacation days expiring'));
-  assert.ok(!saw('#D93025'));
-  assert.ok(saw('Projected carryover to 2027  <b>0 days</b>'));
-  assert.ok(saw('Shortfall  <b>2 days</b>'));
+  assert.ok(saw('Use by 31 Dec 2026 · 0 days'));
+  assert.ok(!saw('<font color="#D93025"><b>Use by 31 Dec'));
+  assert.ok(!saw('Projected carryover'));
+  assert.ok(saw('Paid 0 days · <font color="#D93025"><b>Unpaid 2 days</b></font>'));
+  assert.ok(saw('Unpaid leave used  <b>1 day</b>'));
+  assert.ok(saw('Unpaid leave booked  <b>1 day</b>'));
+  assert.ok(!saw('Shortfall'));
 
   saved = JSON.stringify({...settings, start: '2025-12-01', opening: 0});
   calls.length = 0;
   app.refreshVacation();
-  assert.ok(saw('Carried from 2025  <b>2 days</b>'));
-  assert.ok(saw('Projected carryover to 2027  <b>6 days</b>'));
-  assert.ok(!saw('Starting days included'));
+  assert.ok(saw('Starting days from 2025  <b>2 days</b>'));
+  assert.ok(saw('Total earned in 2026  <b>+24 days</b>'));
+  assert.ok(saw('Use by 31 Dec 2026 · 18 days'));
+  assert.ok(!saw('Projected carryover'));
 
   saved = JSON.stringify({...settings, start: '2025-12-01', opening: -3});
   calls.length = 0;
   app.refreshVacation();
-  assert.ok(saw('Carried from 2025  <b>0 days</b>'));
-  assert.ok(saw('Prior shortfall  <b>1 day</b>'));
+  assert.ok(saw('Starting days from 2025  <b>-1 day</b>'));
+  saved = JSON.stringify({...settings, start: '2026-09-10', monthlyRate: 2.5});
+  calls.length = 0;
+  app.refreshVacation();
+  assert.ok(saw('Total earned in 2026  <b>+10 days</b>'));
+  assert.ok(saw('Use by 31 Dec 2026 · 7.5 days'));
 });
 
 test('setup preview responds to changes in rate and country', () => {
   const guide = fs.readFileSync(__dirname + '/Setup.html', 'utf8');
   const fields = {opening: {value: '10'}, included: {}, rate: {value: '2'}, sweden: {checked: true},
-    book: {checked: true}, remaining: {}, debit: {}, earned: {},
-    extra: {value: '0'}, beforeExpiry: {}, expiring: {}, expiryRow: {dataset: {}}, carry: {}, shortfall: {}};
+    book: {checked: true}, remaining: {}, earned: {},
+    january: {dataset: {}}, april: {dataset: {}}, december: {dataset: {}},
+    extra: {value: '0'}, periodEarned: {}, expiring: {}, expiryRow: {dataset: {}}};
   vm.runInNewContext(guide.split('<script>')[1].split('</script>')[0], {
     document: {querySelectorAll: () => [], getElementById: id => fields[id]}
   });
-  assert.equal(fields.remaining.textContent, '12 days');
+  assert.equal(fields.remaining.textContent, '3 days');
+  assert.equal(fields.earned.textContent, '+4');
+  assert.equal(fields.january.textContent, 'Paid 10 days · Unpaid 0 days');
   assert.equal(fields.included.textContent, 10);
-  assert.equal(fields.beforeExpiry.textContent, 30);
-  assert.equal(fields.expiring.textContent, 24);
+  assert.equal(fields.periodEarned.textContent, '+24');
+  assert.equal(fields.expiring.textContent, 17);
   assert.equal(fields.expiryRow.dataset.warning, 'true');
-  assert.equal(fields.carry.textContent, 6);
   fields.rate.value = '2.5';
   fields.rate.oninput();
-  assert.equal(fields.remaining.textContent, '13.5 days');
+  assert.equal(fields.periodEarned.textContent, '+30');
+  assert.equal(fields.remaining.textContent, '4 days');
   fields.sweden.checked = false;
   fields.sweden.onchange();
-  assert.equal(fields.remaining.textContent, '11.5 days');
+  assert.equal(fields.remaining.textContent, '2 days');
   fields.sweden.checked = true;
   fields.opening.value = '0';
+  fields.opening.oninput();
+  assert.equal(fields.remaining.textContent, '4 days');
+  assert.equal(fields.january.textContent, 'Paid 0 days · Unpaid 10 days');
+  assert.equal(fields.january.dataset.warning, 'true');
+  assert.equal(fields.april.textContent, 'Paid 1 day · Unpaid 0 days');
   fields.rate.value = '2';
   fields.extra.value = '16';
   fields.extra.oninput();
-  assert.equal(fields.expiring.textContent, 0);
-  assert.equal(fields.beforeExpiry.textContent, 4);
+  assert.equal(fields.expiring.textContent, 1);
+  assert.equal(fields.periodEarned.textContent, '+24');
   assert.equal(fields.included.textContent, 0);
+  assert.equal(fields.expiryRow.dataset.warning, 'true');
+  fields.extra.value = '17';
+  fields.extra.oninput();
+  assert.equal(fields.expiring.textContent, 0);
   assert.equal(fields.expiryRow.dataset.warning, 'false');
-  assert.equal(fields.carry.textContent, 4);
 });

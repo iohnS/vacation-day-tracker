@@ -3,6 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 const code = read('Code.gs');
+// Run the same date and balance calculations as the sidebar, without Google services.
+const calculations = code.split('function readSettings_(')[0];
 const manifest = read('appsscript.json');
 JSON.parse(manifest);
 
@@ -41,7 +43,7 @@ aside{border-radius:20px;background:#123f3a;color:white;padding:26px}
 aside h2{color:#ffdc95;font-size:14px;text-transform:uppercase;letter-spacing:.08em}
 aside strong{display:block;font:44px Georgia,serif;margin:12px 0 0}
 aside p{color:#d4ede6;font-size:15px}
-#expiryRow[data-warning="true"]{color:#ff9e99;font-weight:650}
+#expiryRow[data-warning="true"],.split[data-warning="true"]{color:#ff9e99;font-weight:650}
 label{display:flex;align-items:center;justify-content:space-between;margin:9px 0}
 input[type=number]{background:#24514b;color:white;border:1px solid #72938d;font:inherit;width:66px;padding:3px;text-align:center;border-radius:5px}
 input[type=checkbox]{accent-color:#ffdc95;width:18px;height:18px;margin:0 8px 0 0}
@@ -54,7 +56,7 @@ footer{color:#496460;font-size:14px;padding-top:20px;border-top:1px solid #c9d6d
 <header><svg width="40" height="40" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 13Q16 -5 29 13ZM16 13V27M3 27H29M10 13Q16 -5 22 13"/></svg>Vacation days</header>
 <h1>Set up your Calendar sidebar</h1>
 <p class="lede">Track the days you’ve earned, used and booked. You’ll need a Google account and two files, both included here.</p>
-<p><b>Updating your existing add-on?</b> Follow steps 2 and 3 in the same project. Reload Calendar, reopen the add-on and review your start date, monthly rate and Nordic holiday calendar in Settings.</p>
+<p><b>Updating from the Nordic holiday version?</b> Replace Code.gs in your existing project and reload Calendar. No new permissions are needed for the paid and unpaid breakdown.</p>
 <article><ol>
 <li><h2>Create a private project</h2>
 <p>Open <a href="https://script.google.com/home" target="_blank" rel="noopener">Google Apps Script</a> with the account you use for Calendar. Choose <b>New project</b>. Name the project <b>Vacation days</b>.</p></li>
@@ -69,38 +71,43 @@ ${copyPanel('appsscript.json', manifest)}</li>
 <details><summary>Already installed and seeing a permissions error?</summary>
 <p>If the error mentions <b>calendar.addons.execute</b> or <b>script.external_request</b>, repeat step 3 with the updated manifest, reload Calendar and reopen the add-on. Approve the new permission when prompted. If the error persists, uninstall and reinstall the add-on under <b>Deploy → Test deployments</b>, then reload Calendar.</p></details></li>
 <li><h2>Enter your starting balance</h2>
-<p>Pick a <b>Start date</b> on the calendar. Future dates work too. Use your balance before any vacation days are earned or used on that date. Set <b>Vacation days earned per month</b> to your rate, such as 2.5. You earn vacation days on the first of each month from the selected date.</p>
+<p>Pick a <b>Start date</b> on the calendar. Future dates work too. Enter the days already available at the start of that date. Set <b>Vacation days earned per month</b> to your rate, such as 2.5. Each month’s days become available on the first of the next month, even if you start mid-month.</p>
 <p>Choose your Nordic <b>Work country or region</b> to skip public holidays from the <a href="https://nagerholidays.com/api">Nager.Holidays API</a>. Choose <b>Weekends only</b> to count all weekdays. Saving replaces any old manual exclusions.</p>
 <p>Check <b>Use by 31 Dec</b> for vacation days you still need to take this year. Only unused days earned in October, November and December carry into the next year. The tracker uses days that expire soonest first.</p>
+<p>Each event shows how much leave is paid by the balance available on each vacation date. Any uncovered time appears as unpaid. Later earnings stay available for later trips.</p>
 <p>Save your settings. Create an all-day event titled <b>Vacation: Paris</b> on your primary calendar. Select <b>Refresh</b> in the sidebar after adding, changing or deleting events.</p></li>
 </ol>
 <aside><h2>Try an example</h2>
-<div aria-live="polite"><strong id="remaining">12 days</strong>left to book</div>
+<div aria-live="polite"><strong id="remaining">4 days</strong>left to book</div>
 <p>As of March 15, 2026</p>
 <hr>
-<label>Opening balance <input type="number" step="0.5" value="10" id="opening"></label>
-<label>Vacation days per month <input type="number" step="0.1" min="0" value="2" id="rate"></label>
-<label>Earned in 3 months <b id="earned">+6</b></label>
-<label>Used in February <b>−3</b></label>
-<label>Booked in April <b id="debit">−1</b></label>
+<label>Opening balance <input type="number" step="0.5" value="0" id="opening"></label>
+<label>Vacation days per month <input type="number" step="0.1" min="0" value="2.5" id="rate"></label>
+<label>Earned in January and February <b id="earned">+5</b></label>
+<hr>
+<h2>January 12–23</h2>
+<p class="split" id="january"></p>
+<p>Only your opening balance can cover these 10 weekdays. January’s vacation days become available on February 1.</p>
 <hr>
 <label class="trip"><input id="book" type="checkbox" checked>Vacation: Paris</label>
 <p>April 3–7 · Friday to Tuesday</p>
+<p class="split" id="april"></p>
 <label class="trip"><input id="sweden" type="checkbox" checked>Work country is Sweden</label>
 <p>Sweden’s holiday calendar skips Good Friday and Easter Monday. Only Tuesday costs a vacation day. Try changing the rate or unchecking Sweden. This example stays on this page.</p>
 <hr>
+<label>December weekdays off <input type="number" step="1" min="0" max="17" value="0" id="extra"></label>
+<p class="split" id="december"></p>
+<hr>
 <h2>2026 year-end forecast</h2>
-<label>Starting days included <b id="included"></b></label>
-<label>More days to book in 2026 <input type="number" step="1" min="0" value="0" id="extra"></label>
-<label>Before expiry <b id="beforeExpiry"></b></label>
+<label>Starting days <b id="included"></b></label>
+<label>Total earned in 2026 <b id="periodEarned"></b></label>
 <label id="expiryRow">Use by 31 Dec 2026 <b id="expiring"></b></label>
-<label>Projected carryover to 2027 <b id="carry"></b></label>
-<p id="shortfall"></p>
-<p>Try a zero opening balance and 16 more days off. With 2 vacation days per month and Sweden selected, you’ll have used 20 of 24 days and can carry over 4.</p>
+<p>Try changing the opening balance to see how much more of the January trip it covers.</p>
 </aside></article>
 <footer>The add-on reads your primary calendar and can’t change events. Your settings are saved in Apps Script user properties. Only the country code and year are sent to <a href="https://nagerholidays.com/api">Nager.Holidays</a>. <a href="https://developers.google.com/workspace/add-ons/how-tos/testing-workspace-addons">Google’s install and uninstall instructions</a></footer>
 </main>
 <script>
+${calculations}
 const byId = id => document.getElementById(id);
 for (const button of document.querySelectorAll('button[data-copy]')) {
   button.onclick = async () => {
@@ -116,23 +123,35 @@ for (const button of document.querySelectorAll('button[data-copy]')) {
   };
 }
 function preview() {
-  const booked = byId('book').checked ? (byId('sweden').checked ? 1 : 3) : 0;
   const rate = Math.max(0, Number(byId('rate').value));
-  const earned = rate * 3;
-  byId('earned').textContent = '+' + Number(earned.toFixed(2));
-  const extra = Math.max(0, Number(byId('extra').value));
+  const extra = Math.min(17, Math.max(0, Math.floor(Number(byId('extra').value))));
   const opening = Number(byId('opening').value);
-  byId('included').textContent = opening;
-  const left = opening + earned - 3 - booked - extra;
-  const remaining = left + 9 * rate;
-  byId('beforeExpiry').textContent = Number(remaining.toFixed(2));
-  const carry = Math.max(0, Math.min(remaining, 3 * rate));
-  byId('expiring').textContent = Number(Math.max(0, remaining - carry).toFixed(2));
-  byId('expiryRow').dataset.warning = String(remaining > carry);
-  byId('carry').textContent = Number(carry.toFixed(2));
-  byId('shortfall').textContent = remaining < 0 ? 'Shortfall of ' + Number((-remaining).toFixed(2)) + ' days' : '';
-  byId('remaining').textContent = Number(left.toFixed(2)) + (left === 1 ? ' day' : ' days');
-  byId('debit').textContent = booked ? '−' + booked : '0';
+  const country = byId('sweden').checked ? 'SE' : '';
+  const trip = (id, start, end) => ({id, summary: 'Vacation', start: {date: start}, end: {date: end}});
+  const events = [trip('january', '2026-01-12', '2026-01-24')];
+  if (byId('book').checked) events.push(trip('april', '2026-04-03', '2026-04-08'));
+  if (extra) {
+    let end = dayNumber_('2026-12-01');
+    for (let count = 0; count < extra; end++) {
+      if (new Date(end * DAY_MS).getUTCDay() % 6 !== 0) count++;
+    }
+    events.push(trip('december', '2026-12-01', isoDay_(end)));
+  }
+  const report = calculate_({country, opening, monthlyRate: rate, start: '2026-01-01'},
+    '2026-03-15', '2026-12-31', events, ['2026-04-03', '2026-04-06']);
+  for (const id of ['january', 'april', 'december']) {
+    const item = report.trips.find(t => t.event.id === id);
+    byId(id).textContent = item ? 'Paid ' + days_(item.paid) + ' · Unpaid ' + days_(item.unpaid) : '';
+    byId(id).dataset.warning = String(Boolean(item && item.unpaid));
+  }
+  byId('earned').textContent = '+' + Number(report.earned.toFixed(2));
+  const plan = report.currentYear;
+  byId('included').textContent = plan.opening;
+  byId('periodEarned').textContent = '+' + Number(plan.earned.toFixed(2));
+  byId('expiring').textContent = Number(plan.expiring.toFixed(2));
+  byId('expiryRow').dataset.warning = String(plan.expiring > 0);
+  const left = report.available;
+  byId('remaining').textContent = days_(left);
 }
 byId('opening').oninput = byId('rate').oninput = byId('extra').oninput = byId('book').onchange = byId('sweden').onchange = preview;
 preview();

@@ -4,7 +4,7 @@ Open [Setup.html](Setup.html) in a browser for a working example and installatio
 
 ## Updating an existing installation
 
-Replace **both** `Code.gs` and `appsscript.json` in your existing Apps Script project. The manifest allows the new holiday API link. Save, reload Google Calendar and reopen the add-on. Calendar access remains read-only.
+If you already use the Nordic holiday version, replace only `Code.gs` in your existing Apps Script project. For older versions, also replace `appsscript.json`. Save, reload Google Calendar and reopen the add-on. Calendar access remains read-only.
 
 Open **Settings**. Your start date and opening balance carry over. Existing manual exclusions remain active until you save the new form. Saving replaces all manual exclusions with the selected country's holiday rules for the entire tracking period.
 
@@ -22,22 +22,29 @@ Create an all-day event on your primary calendar. Use `Vacation`, `Vacation: Par
 
 The tracker counts Monday through Friday and excludes applicable public holidays. It skips timed events, declined invitations and cancellations. Recurring events count per occurrence. When trips overlap, the earliest trip gets the shared date. Events spanning a boundary show their original dates with only the qualifying days charged.
 
+## Paid and unpaid vacation
+
+Each trip shows the number of paid and unpaid days in the sidebar. Unpaid time appears in red. These are estimates based on your settings. Calendar events stay unchanged.
+
+The tracker processes each eligible day in date order. It uses opening days or carryover plus vacation days available by that date, less paid leave already taken or booked for earlier dates. An event spanning the first of a month can use the previous month's earnings from that date onward. The tracker allows fractional days. Once the balance runs out, remaining time is unpaid and leaves later earnings untouched.
+
+For example, with a January 1 start, zero opening days and 2.5 days earned each month, all ten weekdays of a January trip are unpaid. On February 1 you have 2.5 days available. Moving or canceling earlier events recalculates how many paid days are available for later trips.
+
 ## How the balance works
 
-Enter your opening balance before any vacation days are earned or used on the start date. You earn vacation days on each first of the month on or after that date. The primary calendar’s time zone determines today.
+Enter your opening balance as the days already available on the start date, before using any leave that day. Each month's earnings become available on the first of the following month. A partial starting month earns the full monthly amount on the next first. The primary calendar’s time zone determines today.
 
-The tracker uses the opening balance and January–September vacation days first. Any of these days left after December 31 expire. Only unused vacation days earned in October–December of that year carry into the next year. Carried days expire at the end of that next year. A deficit remains owed. Trips spanning New Year are split by the actual dates taken.
+The tracker uses the opening balance and January–September vacation days first. Any of these days left after December 31 expire. Only unused vacation days earned in October–December of that year carry into the next year. Carried days expire at the end of that next year. Only a manually entered negative opening balance can cause a shortfall. Trips spanning New Year are split by the actual dates taken.
 
-For example, at two days per month over a full year with no opening balance, you earn 24 days. Taking 15 leaves three to use by December 31 and six to carry over. Taking 20 leaves four to carry over.
+For example, at two days per month over a full year with no opening balance, you earn 24 days. Taking 15 paid days leaves three to use by December 31 and six to carry over. Taking 20 paid days leaves four to carry over.
 
 | Sidebar figure | Calculation |
 | --- | --- |
-| Balance today | Opening balance + vacation days earned − used days − expired days |
-| Left to book | Balance today less remaining bookings this calendar year |
-| Carried from the previous year | Days brought into this year at January 1, before any use this year. In the first tracking year, **Starting days included** shows the amount you entered because earlier earnings are unknown. |
-| Before expiry | Opening days plus all vacation days earned through December 31, less used and booked days for the year. In later years the opening amount is the previous year's carryover or shortfall. |
-| Use by 31 Dec | Days projected to expire after this year's bookings and earnings. The deadline and amount appear in red when days are at risk. |
-| Projected carryover | Unused October–December vacation days expected to transfer on January 1. Any shortfall appears separately. |
+| Balance today | Opening balance + vacation days earned − paid days used − expired days |
+| Left to book | Today's balance after reserving paid bookings this calendar year, with a minimum of zero. Each trip's own estimate also accounts for earnings by its dates. |
+| Starting days | The previous year's carryover or shortfall. The first tracking year uses the opening amount you entered. |
+| Total earned in the year | All monthly earnings for the tracking period in that year, excluding starting days. December counts toward the annual forecast and becomes available once, in the next January 1 opening balance. |
+| Use by 31 Dec | Days still to take after allowing for paid leave already used or booked and the October–December carryover rule. The deadline and amount appear in red when days are at risk. |
 
 The summary shows earned, used and booked days for the displayed year. The event list still includes upcoming trips through the following December. Open **Settings** to review your start date, opening balance, monthly rate and holiday calendar.
 
@@ -47,4 +54,4 @@ Negative values show a shortfall. No time-based job runs. Click **Refresh** afte
 
 Run `node --test vacation.test.cjs` to test calculations and simulated Apps Script interactions. Run `node build-guide.cjs` after changing either source file to refresh the embedded copies in Setup.html. No package installation is needed.
 
-For a live check after [personal installation](https://developers.google.com/workspace/add-ons/how-tos/testing-workspace-addons), note **Left to book**, then add a single all-day Vacation event on an unbooked future weekday within the reporting window. Choose a day that isn't a holiday. Refresh and verify a one-day reduction. Move it to an unbooked weekday public holiday and verify that the total returns to the original amount. Delete the test event and refresh.
+For a live check after [personal installation](https://developers.google.com/workspace/add-ons/how-tos/testing-workspace-addons), add an all-day Vacation event on an unbooked weekday within the reporting window. Choose a day that isn't a holiday. Refresh and verify that the paid and unpaid amounts add up to one day. Move it to an unbooked weekday public holiday and verify that the day is skipped. Delete the test event and refresh.
