@@ -39,7 +39,7 @@ footer{color:#496460;font-size:14px;padding-top:20px;border-top:1px solid #c9d6d
 <header><svg width="40" height="40" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 13Q16 -5 29 13ZM16 13V27M3 27H29M10 13Q16 -5 22 13"/></svg>Vacation days</header>
 <h1>Set up your Calendar sidebar</h1>
 <p class="lede">Track the days you’ve earned, used and booked. You’ll need a Google account and two files, both included here.</p>
-<p><b>Updating from the Nordic holiday version?</b> Replace Code.gs in your existing project and reload Calendar. Review <b>Vacation keywords</b> in Settings. All supported languages now count by default. No new permissions are needed.</p>
+<p><b>Updating an existing installation?</b> Replace appsscript.json to get the blue umbrella icon. If you also need the latest tracking features, replace Code.gs. Save and reload Calendar.</p>
 <article><ol>
 <li><h2>Create a private project</h2>
 <p>Open <a href="https://script.google.com/home" target="_blank" rel="noopener">Google Apps Script</a> with the account you use for Calendar. Choose <b>New project</b>. Name the project <b>Vacation days</b>.</p></li>
@@ -1336,7 +1336,7 @@ function saveVacationSettings(e) {
   "addOns": {
     "common": {
       "name": "Vacation days",
-      "logoUrl": "https://www.gstatic.com/images/icons/material/system/2x/beach_access_black_48dp.png",
+      "logoUrl": "https://www.gstatic.com/images/icons/material/system/2x/beach_access_googblue_48dp.png",
       "openLinkUrlPrefixes": [
         "https://www.google.com/calendar/",
         "https://calendar.google.com/",
@@ -1356,7 +1356,7 @@ function saveVacationSettings(e) {
 }
 </textarea></details></li>
 <li><h2>Install for yourself</h2>
-<p>Choose <b>Deploy → Test deployments → Install → Done</b>. Refresh <a href="https://calendar.google.com/" target="_blank" rel="noopener">Google Calendar</a>. Open the umbrella icon on the right. Review permissions to run the add-on, read events on calendars you own and connect to the holiday service.</p>
+<p>Choose <b>Deploy → Test deployments → Install → Done</b>. Refresh <a href="https://calendar.google.com/" target="_blank" rel="noopener">Google Calendar</a>. Open the blue umbrella icon on the right. Review permissions to run the add-on, read events on calendars you own and connect to the holiday service.</p>
 <details><summary>Already installed and seeing a permissions error?</summary>
 <p>If the error mentions <b>calendar.addons.execute</b> or <b>script.external_request</b>, repeat step 3 with the updated manifest, reload Calendar and reopen the add-on. Approve the new permission when prompted. If the error persists, uninstall and reinstall the add-on under <b>Deploy → Test deployments</b>, then reload Calendar.</p></details></li>
 <li><h2>Enter your starting balance</h2>

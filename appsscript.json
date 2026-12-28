@@ -21,7 +21,7 @@
   "addOns": {
     "common": {
       "name": "Vacation days",
-      "logoUrl": "https://www.gstatic.com/images/icons/material/system/2x/beach_access_black_48dp.png",
+      "logoUrl": "https://www.gstatic.com/images/icons/material/system/2x/beach_access_googblue_48dp.png",
       "openLinkUrlPrefixes": [
         "https://www.google.com/calendar/",
         "https://calendar.google.com/",

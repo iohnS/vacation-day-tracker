@@ -4,7 +4,7 @@ Open [Setup.html](Setup.html) in a browser for a working example and installatio
 
 ## Updating an existing installation
 
-If you already use the Nordic holiday version, replace only `Code.gs` in your existing Apps Script project. For older versions, also replace `appsscript.json`. Save, reload Google Calendar and reopen the add-on. Calendar access remains read-only.
+For the blue umbrella icon, replace `appsscript.json` in your existing Apps Script project. If you also need the latest tracking features, replace `Code.gs`. Save, reload Google Calendar and reopen the add-on. Calendar access remains read-only.
 
 Open **Settings**. Your start date and opening balance carry over. Existing manual exclusions remain active until you save the new form. Saving replaces all manual exclusions with the selected country's holiday rules for the entire tracking period.
 
