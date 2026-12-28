@@ -169,6 +169,25 @@ test('history validation covers neighbors, date rules and malformed policy input
   assert.equal(later.policies.length, 3);
 });
 
+test('moving an effective date across another policy reorders the timeline and recalculates accrual', () => {
+  const april = '2026-04-01';
+  const july = '2026-07-01';
+  const s = options(policy(start), policy(april, {monthlyRate: 3}), policy(july, {monthlyRate: 4}));
+  const move = date => api.changePolicy_(s, april, 'edit', {
+    ...form({monthlyRate: 3}), effectiveFrom: picker(date)
+  });
+  const moved = move('2026-09-01');
+  assert.deepEqual(Array.from(moved.policies, p => [p.effectiveFrom, p.monthlyRate]),
+    [[start, 2], [july, 4], ['2026-09-01', 3]]);
+  assert.equal(run(moved, '2026-10-01').balance, 6 * 2 + 2 * 4 + 3);
+  assert.equal(run(move('2026-02-01'), '2026-03-01').balance, 5);
+  assert.throws(() => move(start), /after the tracking start/);
+  assert.throws(() => move(july), /already starts/);
+  assert.throws(() => move('2026-05-04'), /first of a month/);
+  assert.throws(() => move('invalid'), /valid date/);
+  assert.equal(s.policies[1].effectiveFrom, april);
+});
+
 test('sidebar migrates legacy settings and lets users schedule, correct and remove policies safely', () => {
   const calls = [];
   const builder = new Proxy({}, {get: (_, name) => (...args) => {
@@ -207,13 +226,34 @@ test('sidebar migrates legacy settings and lets users schedule, correct and remo
   service.saveVacationPolicy(click('add', july, form()));
   assert.ok(sees('Choose a new date'));
   assert.deepEqual(JSON.parse(saved), scheduled);
+  calls.length = 0;
   service.editVacationPolicy(click('edit', july));
-  assert.ok(sees('Correct policy'));
-  service.saveVacationPolicy(click('edit', july, form({monthlyRate: 3})));
+  assert.ok(sees('Edit policy'));
+  assert.ok(sees('Effective from'));
+  assert.ok(calls.some(([name, value]) => name === 'setValueInMsSinceEpoch' && value === Date.parse(july)));
+  const edit = date => service.saveVacationPolicy(click('edit', july, {
+    ...form({monthlyRate: 3}), effectiveFrom: picker(date)
+  }));
+  edit('2026-08-03');
+  assert.deepEqual(JSON.parse(saved), scheduled);
+  edit(july);
   service.saveVacationSettings(click('', start, form({monthlyRate: 1})));
   assert.deepEqual(JSON.parse(saved).policies.map(p => p.monthlyRate), [1, 3]);
   const next = '2027-01-01';
+  calls.length = 0;
   service.saveVacationPolicy(click('add', next, form({yearStart: '04-01', borrow: true, carryover: 'none'})));
+  const headers = () => calls.filter(([name, title]) => name === 'setHeader' && typeof title === 'string')
+    .map(([, title]) => title);
+  assert.deepEqual(headers(), ['Scheduled · 1 Jul 2026', 'Scheduled · 1 Jan 2027', 'Active · 1 Jan 2026']);
+  today = july;
+  calls.length = 0;
+  service.showVacationPolicies();
+  assert.deepEqual(headers(), ['Scheduled · 1 Jan 2027', 'Active · 1 Jul 2026', 'Past · 1 Jan 2026']);
+  const august = '2026-08-01';
+  calls.length = 0;
+  edit(august);
+  assert.deepEqual(headers(), ['Scheduled · 1 Aug 2026', 'Scheduled · 1 Jan 2027', 'Active · 1 Jan 2026']);
+  assert.deepEqual(JSON.parse(saved).policies.map(p => p.effectiveFrom), [start, august, next]);
   today = '2027-01-04';
   events = [trip(today, '2027-01-08')];
   calls.length = 0;
@@ -221,9 +261,9 @@ test('sidebar migrates legacy settings and lets users schedule, correct and remo
   assert.ok(sees('1 Jan 2027 – 31 Mar 2027'));
   assert.ok(sees('Total earned in this period'));
   assert.ok(sees('Use by 31 Mar 2027'));
-  service.confirmVacationPolicyRemoval(click('remove', july));
+  service.confirmVacationPolicyRemoval(click('remove', august));
   assert.ok(sees('Remove the policy'));
-  service.saveVacationPolicy(click('remove', july));
+  service.saveVacationPolicy(click('remove', august));
   assert.deepEqual(JSON.parse(saved).policies.map(p => p.effectiveFrom), [start, next]);
   const before = saved;
   service.saveVacationPolicy(click('remove', start));

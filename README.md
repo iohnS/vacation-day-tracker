@@ -23,7 +23,7 @@ Use **Edit** to correct a policy. **Remove** restores the preceding policy for t
 | Annual allowance, monthly vs annual, vacation year start, carryover and expiry | On the existing vacation year's reset date. Changing the reset can create a short period ending just before the new reset. |
 | Start date, opening balance, vacation keywords | Global. Start and opening belong to the initial policy. Keywords match events across the whole history. |
 
-Dates in history must be unique. Saving validates the entire sequence, including later changes. To move a change, remove it and add it on the correct date. A failed validation leaves saved settings intact.
+To move a policy, select **Edit**, choose a new **Effective from** date and save. The initial policy follows the **Start date** in **Settings**. Dates must be unique. Saving validates the entire sequence, including later changes. A failed validation leaves saved settings intact.
 
 ## Holiday calendar and vacation keywords
 

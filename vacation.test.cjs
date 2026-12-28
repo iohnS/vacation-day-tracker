@@ -636,7 +636,8 @@ test('unsupported saved calendars require an explicit choice on each affected po
   assert.ok(sees('does not cover AE') && !sees('does not cover IN'));
   assert.equal(reads, 0);
   app.saveVacationPolicy({commonEventObject: {
-    parameters: {date: change, action: 'edit'}, formInputs: form(settings.start, '5', '2', '')
+    parameters: {date: change, action: 'edit'}, formInputs: {...form(settings.start, '5', '2', ''),
+      effectiveFrom: {dateInput: {msSinceEpoch: String(Date.parse(change))}}}
   }});
   assert.deepEqual(JSON.parse(saved).policies.map(p => p.country), ['SE', '']);
   app.vacationHome();

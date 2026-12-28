@@ -78,7 +78,8 @@ ${copyPanel('appsscript.json', manifest)}</li>
 <p>Each event shows how much leave is paid by the balance available on each vacation date. Any uncovered time appears as unpaid. Turn on borrowing to cover shortfalls with future earnings from the same vacation year.</p>
 <p>Save your settings. Create an all-day event titled <b>Vacation: Paris</b> on your primary calendar. Select <b>Refresh</b> in the sidebar after adding, changing or deleting events.</p></li>
 <li><h2>When your policy changes</h2>
-<p>Open <b>Settings → Policy history &amp; changes</b>, choose an effective date, then <b>Add change</b>. Edit the copied policy and save. Select <b>Done</b> to see the recalculated forecast. Change rates on the first of a month and change the annual grant, method, reset or carryover at the existing year boundary. Editing the initial settings corrects earlier dates.</p></li>
+<p>Open <b>Settings → Policy history &amp; changes</b>, choose an effective date, then <b>Add change</b>. Edit the copied policy and save. To move an existing policy, select <b>Edit</b>, change <b>Effective from</b> and save. The initial policy follows the tracking start date. Select <b>Done</b> to see the recalculated forecast.</p>
+<p>Change rates on the first of a month or vacation year. Change the annual grant, method, reset or carryover at the existing year boundary.</p></li>
 </ol>
 <aside><h2>Try an example</h2>
 <div aria-live="polite"><strong id="remaining">4 days</strong>left to book</div>

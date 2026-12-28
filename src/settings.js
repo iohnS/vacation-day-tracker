@@ -125,7 +125,13 @@ function changePolicy_(settings, date, action, inputs) {
   }
   if (action === 'remove') policies.splice(index, 1);
   else {
-    const policy = parsePolicy_(inputs, date);
+    // The action date identifies the saved policy even if the picker moves it.
+    const effectiveFrom = action === 'edit' ? selectedDate_(inputs, 'effectiveFrom') : date;
+    if (effectiveFrom <= settings.start) throw new Error('Choose a date after the tracking start.');
+    if (action === 'edit' && policies.some((p, i) => i !== index && p.effectiveFrom === effectiveFrom)) {
+      throw new Error('Another policy already starts on this date.');
+    }
+    const policy = parsePolicy_(inputs, effectiveFrom);
     if (action === 'add') policies.push(policy);
     else policies[index] = policy;
     policies.sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));

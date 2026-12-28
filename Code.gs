@@ -792,7 +792,13 @@ function changePolicy_(settings, date, action, inputs) {
   }
   if (action === 'remove') policies.splice(index, 1);
   else {
-    const policy = parsePolicy_(inputs, date);
+    // The action date identifies the saved policy even if the picker moves it.
+    const effectiveFrom = action === 'edit' ? selectedDate_(inputs, 'effectiveFrom') : date;
+    if (effectiveFrom <= settings.start) throw new Error('Choose a date after the tracking start.');
+    if (action === 'edit' && policies.some((p, i) => i !== index && p.effectiveFrom === effectiveFrom)) {
+      throw new Error('Another policy already starts on this date.');
+    }
+    const policy = parsePolicy_(inputs, effectiveFrom);
     if (action === 'add') policies.push(policy);
     else policies[index] = policy;
     policies.sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
@@ -1005,7 +1011,9 @@ function policyHistoryCard_(settings, today) {
         .addButton(button_('Done', 'refreshVacation'))));
   }
   const visible = unavailable.length ? unavailable : policies;
-  for (const p of visible.slice().reverse()) {
+  const scheduled = visible.filter(p => p.effectiveFrom > today);
+  const history = visible.filter(p => p.effectiveFrom <= today).reverse();
+  for (const p of scheduled.concat(history)) {
     const status = p.effectiveFrom > today ? 'Scheduled' : p === current ? 'Active' : 'Past';
     const params = {date: p.effectiveFrom};
     const actions = CardService.newButtonSet();
@@ -1032,13 +1040,15 @@ function policyEditor_(settings, date, action) {
   if (date <= settings.start || adding === (policy.effectiveFrom === date)) {
     throw new Error('Choose a new date after the tracking start, or edit the existing policy.');
   }
-  const card = CardService.newCardBuilder().setHeader(CardService.newCardHeader()
-    .setTitle(adding ? 'New policy' : 'Correct policy').setSubtitle('From ' + dateLabel_(date)));
-  const previous = policyOn_(policies, isoDay_(dayNumber_(date) - 1));
-  card.addSection(CardService.newCardSection().addWidget(paragraph_(
-    'Changes apply from ' + dateLabel_(date) + ' until the next policy. ' +
-    'Change rates on the first of a month. Change allowance type, annual days, reset or carryover on ' +
-    previous.yearStart + ' (MM-DD).')));
+  const header = CardService.newCardHeader().setTitle(adding ? 'New policy' : 'Edit policy');
+  const section = CardService.newCardSection();
+  if (adding) header.setSubtitle('From ' + dateLabel_(date));
+  else section.addWidget(datePicker_('effectiveFrom', 'Effective from', date));
+  const card = CardService.newCardBuilder().setHeader(header);
+  card.addSection(section.addWidget(paragraph_(
+    'This policy applies from the selected date until the next policy. ' +
+    'Change monthly rates on the first of a month or vacation year. ' +
+    'Change allowance type, annual days, reset or carryover at the existing vacation year reset.')));
   policyFields_(card, policy);
   return update_(card.addSection(CardService.newCardSection().addWidget(CardService.newButtonSet()
     .addButton(button_(TEXT.save, 'saveVacationPolicy', {date, action}))
