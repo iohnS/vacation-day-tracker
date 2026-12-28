@@ -365,7 +365,8 @@ const TEXT = {
   "country": "Holiday calendar",
   "noHolidays": "No public holidays",
   "settings": "Settings",
-  "setup": "Set up vacation days",
+  "title": "VacaTally - Vacation Days Tracker",
+  "setup": "Set up VacaTally",
   "start": "Start date",
   "opening": "Opening balance in vacation days",
   "rate": "Vacation days earned per month",
@@ -389,8 +390,6 @@ const TEXT = {
   "holidayError": "Could not load holidays for {0}. Try again or change the holiday calendar.",
   "left": "{0} left to book",
   "notStarted": "Tracking has not started",
-  "notYet": "No vacation days available yet",
-  "available": "Vacation days available in {0}",
   "balance": "Balance today",
   "earned": "Earned so far",
   "paidUsed": "Paid leave used",
@@ -1179,8 +1178,9 @@ function settingsCard_(settings, today, policyDraft) {
   const initial = settings || {start: today.slice(0, 4) + '-01-01', opening: 0};
   const t = TEXT;
   const first = policyHistory_(initial)[0];
-  const card = CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle(settings ? t.settings : t.setup));
+  const header = CardService.newCardHeader().setTitle(settings ? t.settings : t.title);
+  if (!settings) header.setSubtitle(t.setup);
+  const card = CardService.newCardBuilder().setHeader(header);
   if (settings) {
     const current = policyOn_(policyHistory_(settings), today);
     card.addSection(CardService.newCardSection()
@@ -1248,9 +1248,10 @@ function dashboard_(settings, today, pageIndex) {
     const buttons = CardService.newButtonSet().addButton(button_(t.retry, 'refreshVacation'));
     const country = escape_(COUNTRIES[error.country]);
     const message = format_(t.holidayError, country);
-    return CardService.newCardBuilder().addSection(CardService.newCardSection()
-      .addWidget(paragraph_(message))
-      .addWidget(buttons.addButton(button_(t.settings, 'editVacationSettings')))).build();
+    return CardService.newCardBuilder().setHeader(CardService.newCardHeader().setTitle(t.title))
+      .addSection(CardService.newCardSection()
+        .addWidget(paragraph_(message))
+        .addWidget(buttons.addButton(button_(t.settings, 'editVacationSettings')))).build();
   }
   const report = calculate_(settings, today, through, events, holidays);
   const future = settings.start > today;
@@ -1258,9 +1259,8 @@ function dashboard_(settings, today, pageIndex) {
   const calendarYear = period.policy.yearStart === '01-01' &&
     (plan.start === settings.start || plan.start.endsWith('-01-01'));
   const label = calendarYear ? report.year : dateLabel_(plan.start) + ' – ' + dateLabel_(plan.end);
-  const header = CardService.newCardHeader()
-    .setTitle(future ? t.notStarted : format_(t.left, days_(report.available)))
-    .setSubtitle(future ? t.notYet : format_(t.available, label));
+  const header = CardService.newCardHeader().setTitle(t.title)
+    .setSubtitle(future ? t.notStarted : format_(t.left, days_(report.available)));
   const incoming = plan.start === settings.start ? t.initial :
     calendarYear ? format_(t.incoming, report.year - 1) : 'Starting days from last period';
   const expiry = plan.deadlines.map(({date, amount}) => {

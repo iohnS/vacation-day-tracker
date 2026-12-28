@@ -1,12 +1,14 @@
-# Vacation days
+# VacaTally – Vacation Days Tracker
 
 Open [Setup.html](Setup.html) in a browser for a working example and installation steps. The only files needed in Google Apps Script are [Code.gs](Code.gs) and [appsscript.json](appsscript.json). Use a new project with the default Google Cloud project. The manifest enables [Calendar API v3](https://developers.google.com/apps-script/guides/services/advanced). If you use a custom Cloud project, enable that API there as well.
 
 ## Updating an existing installation
 
-For the colorful umbrella icon, copy the `addOns.common.logoUrl` value from [appsscript.json](appsscript.json) into your Apps Script manifest. Save and reload Google Calendar. The icon uses the [128 px PNG](assets/vacation-tracker-logo/vacation-tracker-128.png), which must remain publicly accessible at that URL. Only replace `Code.gs` if you also need the latest tracking features. Calendar access remains read-only.
+Replace [Code.gs](Code.gs) and [appsscript.json](appsscript.json) in the existing Apps Script project, save and reload Google Calendar. The toolbar identifies the add-on as **VacaTally**. The main sidebar card displays **Vacation Days Tracker** with your available days underneath. Calendar access remains read-only and the required permissions have not changed. The [umbrella icon](assets/vacation-tracker-logo/vacation-tracker-128.png) must remain publicly accessible at the manifest's logo URL.
 
-Replace `Code.gs`, save and reload Calendar. The manifest and permissions are unchanged. Existing settings become the initial policy. Old manually skipped dates remain active until you save the initial settings.
+Existing settings become the initial policy. Old manually skipped dates remain active until you save the initial settings.
+
+For publishing, use **VacaTally – Vacation Days Tracker** as the application name in both the [Workspace Marketplace listing](https://developers.google.com/workspace/marketplace/create-listing) and the Google Auth Platform consent screen. Those names are managed separately from the local files.
 
 ## Policy history
 

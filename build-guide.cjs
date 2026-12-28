@@ -3,7 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 const manifest = read('appsscript.json');
-const logoFile = path.basename(JSON.parse(manifest).addOns.common.logoUrl);
+const {name: appName, logoUrl} = JSON.parse(manifest).addOns.common;
+const {title: trackerTitle} = JSON.parse(read('config/messages.json'));
+const logoFile = path.basename(logoUrl);
 const logo = fs.readFileSync(path.join(__dirname, 'assets', 'vacation-tracker-logo', logoFile), 'base64');
 
 function copyPanel(file, contents) {
@@ -17,7 +19,7 @@ function renderGuide(code, calculations) {
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Vacation days · Setup</title>
+<title>${appName} – ${trackerTitle} · Setup</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f8f8f2;color:#163d38;font:16px/1.55 "Segoe UI",sans-serif}
@@ -51,13 +53,13 @@ footer{color:#496460;font-size:14px;padding-top:20px;border-top:1px solid #c9d6d
 @media(max-width:760px){article{grid-template-columns:1fr;gap:12px}main{padding-top:26px}aside{grid-row:1;margin-bottom:20px}}
 </style></head>
 <body><main>
-<header><img width="40" height="40" src="data:image/png;base64,${logo}" alt="">Vacation days</header>
+<header><img width="40" height="40" src="data:image/png;base64,${logo}" alt="">${appName} – ${trackerTitle}</header>
 <h1>Set up your Calendar sidebar</h1>
 <p class="lede">Track the days you’ve earned, used and booked. You’ll need a Google account and two files, both included here.</p>
-<p><b>Updating the icon?</b> Copy the logoUrl value from appsscript.json in step 3 into your project's manifest. Save and reload Calendar. You can leave Code.gs unchanged.</p>
+<p><b>Updating an existing installation?</b> Replace both files in steps 2 and 3. Save and reload Calendar to see ${appName} in the toolbar and ${trackerTitle} in the sidebar.</p>
 <article><ol>
 <li><h2>Create a private project</h2>
-<p>Open <a href="https://script.google.com/home" target="_blank" rel="noopener">Google Apps Script</a> with the account you use for Calendar. Choose <b>New project</b>. Name the project <b>Vacation days</b>.</p></li>
+<p>Open <a href="https://script.google.com/home" target="_blank" rel="noopener">Google Apps Script</a> with the account you use for Calendar. Choose <b>New project</b>. Name the project <b>${appName}</b>.</p></li>
 <li><h2>Add the tracker</h2>
 <p>In the editor, replace everything in <b>Code.gs</b> with the copied code and save.</p>
 ${copyPanel('Code.gs', code)}</li>

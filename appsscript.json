@@ -20,7 +20,7 @@
   ],
   "addOns": {
     "common": {
-      "name": "Vacation days",
+      "name": "Vacation Days Tracker",
       "logoUrl": "https://raw.githubusercontent.com/iohnS/vacation_day_extension/main/assets/vacation-tracker-logo/vacation-tracker-128.png",
       "openLinkUrlPrefixes": [
         "https://www.google.com/calendar/",

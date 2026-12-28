@@ -58,6 +58,8 @@ test('custom keywords replace the defaults, normalize duplicates and match punct
 test('the setup guide matches both source files and permits holiday lookups', () => {
   const manifest = JSON.parse(fs.readFileSync(__dirname + '/appsscript.json', 'utf8'));
   const guide = fs.readFileSync(__dirname + '/Setup.html', 'utf8');
+  assert.equal(manifest.addOns.common.name, 'VacaTally');
+  assert.ok(guide.includes('<title>VacaTally – Vacation Days Tracker · Setup</title>'));
   const embedded = guide.match(/id="appsscript\.json">([\s\S]*?)<\/textarea>/);
   assert.ok(embedded, 'Setup guide must include the manifest');
   assert.deepEqual(JSON.parse(embedded[1].replaceAll('&lt;', '<').replaceAll('&amp;', '&')), manifest);
@@ -409,7 +411,8 @@ test('Apps Script setup, paginated reads, refresh and invalid settings with fake
   });
   const saw = text => calls.some(([_, value]) => typeof value === 'string' && value.includes(text));
   app.vacationHome();
-  assert.ok(saw('Set up vacation days'));
+  assert.ok(calls.some(([name, value]) => name === 'setTitle' && value === 'Vacation Days Tracker'));
+  assert.ok(calls.some(([name, value]) => name === 'setSubtitle' && value === 'Set up VacaTally'));
   assert.ok(calls.some(([name, value]) => name === 'setValueInMsSinceEpoch' && value === Date.UTC(2026, 0, 1)));
   assert.ok(saw('href="https://nagerholidays.com/api"'));
   assert.equal(calls.filter(([name]) => name === 'setSuggestionsAction').length, 1);
@@ -418,7 +421,8 @@ test('Apps Script setup, paginated reads, refresh and invalid settings with fake
   calls.length = 0;
   app.saveVacationSettings({commonEventObject: {formInputs: form('2026-01-01', '5')}});
   assert.equal(pages, 2);
-  assert.ok(saw('7 days left to book'));
+  assert.ok(calls.some(([name, value]) => name === 'setTitle' && value === 'Vacation Days Tracker'));
+  assert.ok(calls.some(([name, value]) => name === 'setSubtitle' && value === '7 days left to book'));
   assert.ok(saw('Earned so far  <b>4 days</b>'));
   assert.ok(saw('Total earned in 2026  <b>+24 days</b>'));
   assert.ok(saw('<font color="#D93025"><b>Use by 31 Dec 2026 · 21 days</b></font>'));
