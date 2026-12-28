@@ -8,14 +8,18 @@ If you already use the Nordic holiday version, replace only `Code.gs` in your ex
 
 Open **Settings**. Your start date and opening balance carry over. Existing manual exclusions remain active until you save the new form. Saving replaces all manual exclusions with the selected country's holiday rules for the entire tracking period.
 
-## Language and holiday calendar
+## Language, holiday calendar and vacation keywords
 
-Open **Settings**, choose **Language** and **Holiday calendar** separately and save. For example, choose **Svenska** for Swedish labels and event titles, and **Finland** for Finnish public holidays. Åland has its own holiday calendar and uses the same Swedish language option. The language defaults to English on existing installations.
+Open **Settings** to configure three independent choices.
+
+- **Language** defaults to **Automatic** for new users. It follows the [Google account language](https://developers.google.com/apps-script/reference/base/session#getActiveUserLocale()) on refresh. Choose a language to override it. Existing language choices are preserved. Unsupported languages and missing translations fall back to English. Google's toolbar name stays **Vacation days**.
+- **Holiday calendar** decides which public holidays to skip. For example, you can use Swedish labels and Finnish holidays.
+- **Vacation keywords** controls which all-day event titles count across the full tracking period. Changing the display language keeps the same bookings. All words below are active by default, including on upgrade. Review the list if you use words such as `Semester` for unrelated events.
 
 | Language | Recognized title words |
 | --- | --- |
-| English | Vacation |
-| Svenska | Semester |
+| English | Vacation, Annual leave, Holiday |
+| Svenska | Semester, Semesterdag |
 | Dansk | Ferie |
 | Norsk bokmål | Ferie |
 | Suomi | Loma, Vuosiloma |
@@ -23,7 +27,7 @@ Open **Settings**, choose **Language** and **Holiday calendar** separately and s
 | Føroyskt | Frítíð, Feria |
 | Kalaallisut | Sulinngiffeqarneq, Sulinngiffik |
 
-The tracker searches for the selected language's words and always accepts `Vacation`. With **Svenska**, use `Semester`, `Semester: Paris`, `Semester - Paris` or `[Semester] Paris`. Switching languages recalculates all years. An event with a word specific to the previous language stops counting until you switch back or rename it. Calendar entries remain unchanged. The add-on name in Google's toolbar stays **Vacation days**.
+Edit the list to add your own phrases or remove unwanted words. Separate keywords with commas, semicolons or new lines. For example, adding `PTO` lets you use `PTO: Paris` or `[PTO] Paris`. Clear the field and save to restore the full dictionary. Saving a custom list replaces the defaults until you reset it. Changes recalculate past and upcoming leave without editing any events.
 
 ## Start date, monthly vacation days and holidays
 
@@ -35,7 +39,9 @@ The tracker searches for the selected language's words and always accepts `Vacat
 
 ## What counts
 
-Create an all-day event on your primary calendar. Use `Vacation`, `Vacation: Paris`, `Vacation - Paris` or `[Vacation] Paris`. Matching ignores case. For each matching trip the sidebar shows the title, dates, optional location and weekday deductions. Click a trip to open its Calendar entry.
+Create an all-day event on your primary calendar. Use `Vacation`, `Vacation: Paris`, `Semester - Paris` or `[Ferie] Paris`. Matching ignores case and repeated whitespace. A keyword must stand alone, precede a colon or dash, or appear in brackets at the start. `Vacation planning` does not count. Click a trip in the sidebar to open its Calendar entry.
+
+The add-on reads the relevant event fields for the tracking window in pages and checks titles inside Apps Script. It discards unrelated events. No titles or keywords go to a translation service.
 
 The tracker counts Monday through Friday and excludes applicable public holidays. It skips timed events, declined invitations and cancellations. Recurring events count per occurrence. When trips overlap, the earliest trip gets the shared date. Events spanning a boundary show their original dates with only the qualifying days charged.
 
@@ -69,6 +75,15 @@ Negative values show a shortfall. No time-based job runs. Click **Refresh** afte
 
 ## Development
 
-Run `node --test vacation.test.cjs` to test calculations and simulated Apps Script interactions. Run `node build-guide.cjs` after changing either source file to refresh the embedded copies in Setup.html. No package installation is needed.
+Edit the files in [src](src/), [locales](locales/) and [config](config/). The generated `Code.gs` and `Setup.html` are overwritten on each build. Use Node.js with no package installation.
+
+```sh
+node build.cjs
+node --test vacation.test.cjs
+```
+
+Each language has its own JSON file. To add one, copy [locales/en.json](locales/en.json) to a two- or three-letter language code such as `de.json`. Set its native `name` and translate the messages, preserving placeholders such as `{0}`. Missing or empty strings inherit the English value at build time. The build discovers the files automatically and checks placeholders. The default event titles in [config/keywords.json](config/keywords.json) can change independently of the translations. Users with customized keywords keep their saved list.
+
+Run the build and tests after editing the sources, then copy the generated `Code.gs` into Apps Script. No separate translation files need to be uploaded.
 
 For a live check after [personal installation](https://developers.google.com/workspace/add-ons/how-tos/testing-workspace-addons), add an all-day Vacation event on an unbooked weekday within the reporting window. Choose a day that isn't a holiday. Refresh and verify that the paid and unpaid amounts add up to one day. Move it to an unbooked weekday public holiday and verify that the day is skipped. Delete the test event and refresh.

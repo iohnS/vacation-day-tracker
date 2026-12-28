@@ -2,6 +2,9 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
+const {bundle, withFallback} = require('./build.cjs');
+const localeCodes = fs.readdirSync(__dirname + '/locales')
+  .filter(name => name.endsWith('.json')).map(name => name.slice(0, -5)).sort();
 
 const source = fs.readFileSync(__dirname + '/Code.gs', 'utf8');
 const tracker = vm.runInNewContext(source + '\n({calculate_, earned_, parseSettings_, vacationEvents_, isVacation_, saveVacationSettings, vacationHome, refreshVacation, editVacationSettings})', {});
@@ -11,6 +14,53 @@ const vacation = (start, end, extra = {}) => ({
 });
 const report = (events, options = settings) =>
   tracker.calculate_(options, '2026-03-04', '2027-12-31', events);
+
+test('the installed script matches its modular source and falls back to English per key', () => {
+  assert.equal(bundle().code, source.replace(/\r\n/g, '\n'));
+  const en = {title: 'Title', countries: {SE: 'Sweden', FI: 'Finland'}, months: ['Jan','Feb']};
+  const translated = {title: '', countries: {SE: 'Sverige'}, months: ['jan']};
+  assert.deepEqual(withFallback(en, translated), {
+    title: 'Title', countries: {SE: 'Sverige', FI: 'Finland'}, months: ['jan','Feb']
+  });
+  assert.throws(() => withFallback({msg: '{0} days'}, {msg: 'dagar'}), /Placeholder/);
+});
+
+test('automatic follows Google account language, manual selection persists and unknown languages use English', () => {
+  let locale = 'sv-SE';
+  const app = vm.runInNewContext(source + '\n({language_, parseSettings_})', {
+    Session: {getActiveUserLocale: () => locale}
+  });
+  const auto = app.parseSettings_(form('2026-01-01', '0', '2', 'FI', 'auto'));
+  assert.equal(auto.language, 'auto');
+  assert.equal(auto.country, 'FI');
+  assert.equal(app.language_(), 'sv');
+  assert.equal(app.language_(auto.language), 'sv');
+  assert.equal(app.language_('da'), 'da');
+  locale = 'no_NO';
+  assert.equal(app.language_(auto.language), 'nb');
+  locale = 'fr-CA';
+  assert.equal(app.language_(auto.language), 'en');
+  assert.equal(app.language_('sv'), 'sv');
+});
+
+test('custom keywords replace the defaults, normalize duplicates and match punctuation literally', () => {
+  const runtime = vm.runInNewContext(source + '\n({titleHelp_, DEFAULT_KEYWORDS})', {});
+  const parse = keywords => tracker.parseSettings_({...form('2026-01-01', '0'),
+    keywords: {stringInputs: {value: [keywords]}}});
+  const opts = parse(' PTO+, pto+; Time-off\nÅrsledighet\n<Free> & Away ');
+  assert.deepEqual([...opts.keywords], ['PTO+', 'Time-off', 'Årsledighet', '<Free> & Away']);
+  const item = summary => vacation('2026-03-02', '2026-03-03', {summary});
+  for (const title of ['pto+: London', '[Time-off] Oslo', 'Årsledighet'.normalize('NFD')]) {
+    assert.equal(report([item(title)], opts).used, 1);
+  }
+  for (const title of ['Vacation', 'Semester', 'PTOff', 'PTO+ planning', 'Team PTO+']) {
+    assert.equal(report([item(title)], opts).used, 0);
+  }
+  assert.ok(runtime.titleHelp_('en', parse('<Free> & Away')).includes('&lt;Free&gt; &amp; Away'));
+  assert.equal(parse(runtime.DEFAULT_KEYWORDS.join(', ')).keywords, undefined);
+  assert.equal(report([item('Semester')], parse('')).used, 1);
+  assert.throws(() => parse('a'.repeat(2100)), /too long/);
+});
 
 test('the setup guide matches both source files and permits holiday lookups', () => {
   const manifest = JSON.parse(fs.readFileSync(__dirname + '/appsscript.json', 'utf8'));
@@ -353,7 +403,7 @@ test('Apps Script setup, paginated reads, refresh and invalid settings with fake
       assert.equal(id, 'primary');
       if (opts.fields === 'timeZone') return {timeZone: 'Europe/Stockholm'};
       pages++;
-      assert.equal(opts.q, 'Vacation');
+      assert.equal(opts.q, undefined);
       assert.equal(opts.singleEvents, true);
       if (!opts.pageToken) return {nextPageToken: 'next'};
       assert.equal(opts.pageToken, 'next');
@@ -365,9 +415,12 @@ test('Apps Script setup, paginated reads, refresh and invalid settings with fake
   assert.ok(saw('Set up vacation days'));
   assert.ok(calls.some(([name, value]) => name === 'setValueInMsSinceEpoch' && value === Date.UTC(2026, 0, 1)));
   assert.ok(saw('href="https://nagerholidays.com/api"'));
-  assert.deepEqual(calls.filter(([name]) => name === 'addItem').map(([,value]) => value),
-    ['English', 'Svenska', 'Dansk', 'Norsk bokmål', 'Suomi', 'Íslenska', 'Føroyskt', 'Kalaallisut',
-      'Weekends only', 'Denmark', 'Faroe Islands', 'Finland', 'Greenland', 'Iceland', 'Norway', 'Sweden', 'Åland Islands']);
+  const items = calls.filter(([name]) => name === 'addItem').map(([,value]) => value);
+  assert.equal(items[0], 'Automatic');
+  assert.deepEqual(items.slice(1, 1 + localeCodes.length).sort(),
+    localeCodes.map(code => require('./locales/' + code + '.json').name).sort());
+  assert.deepEqual(items.slice(1 + localeCodes.length),
+    ['Weekends only', 'Denmark', 'Faroe Islands', 'Finland', 'Greenland', 'Iceland', 'Norway', 'Sweden', 'Åland Islands']);
   calls.length = 0;
   app.saveVacationSettings({commonEventObject: {formInputs: form('2026-01-01', '5')}});
   assert.equal(pages, 2);
@@ -435,12 +488,12 @@ test('Apps Script setup, paginated reads, refresh and invalid settings with fake
 });
 
 test('all display languages have complete labels, dates, validation and vacation markers', () => {
-  const app = vm.runInNewContext(source + '\n({LANGUAGES, TEXT, COUNTRY_CODES, dateLabel_, days_, titleHelp_})', {});
-  const markers = {en: 'Vacation', sv: 'Semester', da: 'Ferie', nb: 'Ferie',
-    fi: 'Loma', is: 'Orlof', fo: 'Frítíð', kl: 'Sulinngiffeqarneq'};
-  assert.deepEqual(Object.keys(app.LANGUAGES), Object.keys(markers));
+  const app = vm.runInNewContext(source + '\n({LANGUAGES, TEXT, KEYWORDS_BY_LANGUAGE, COUNTRY_CODES, dateLabel_, days_, titleHelp_})', {});
+  assert.deepEqual(Object.keys(app.LANGUAGES).sort(), localeCodes);
   const item = summary => vacation('2026-03-02', '2026-03-03', {summary});
-  for (const [language, marker] of Object.entries(markers)) {
+  for (const language of localeCodes) {
+    const words = app.KEYWORDS_BY_LANGUAGE[language] || app.KEYWORDS_BY_LANGUAGE.en;
+    const marker = words[0];
     const t = app.TEXT[language];
     assert.deepEqual(Object.keys(t), Object.keys(app.TEXT.en));
     for (const [key, value] of Object.entries(t)) {
@@ -451,28 +504,28 @@ test('all display languages have complete labels, dates, validation and vacation
     assert.equal(t.months.length, 12);
     assert.deepEqual(Object.keys(t.countries), [...app.COUNTRY_CODES]);
     assert.ok(app.titleHelp_(language).includes(marker + ': Paris'));
-    for (const word of app.LANGUAGES[language].markers) {
+    for (const word of words) {
       for (const title of [word, word.toUpperCase() + ': Paris', '[' + word + '] Oslo', word.normalize('NFD') + ' – Rome']) {
-        assert.ok(tracker.isVacation_(item(title), language), title);
+        assert.ok(tracker.isVacation_(item(title)), title);
       }
-      assert.ok(!tracker.isVacation_(item(word + ' planning'), language));
+      assert.ok(!tracker.isVacation_(item(word + ' planning')));
     }
-    assert.ok(tracker.isVacation_(item('Vacation: Paris'), language));
+    assert.ok(tracker.isVacation_(item('Vacation: Paris')));
     assert.equal(report([item(marker)], {...settings, language, country: 'IS'}).used, 1);
     assert.throws(() => tracker.parseSettings_(form('2026-01-01', '0', '-1', 'NO', language)),
       err => err.message === t.badRate);
   }
-  assert.ok(!tracker.isVacation_(item('Semester: Paris'), 'en'));
-  assert.ok(!tracker.isVacation_(item('Ferie'), 'sv'));
+  assert.equal(report([item('Semester: Paris')], {...settings, language: 'en'}).used, 1);
+  assert.equal(report([item('Ferie')], {...settings, language: 'sv'}).used, 1);
   assert.equal(app.days_(2.5, 'sv'), '2,5 dagar');
   assert.equal(app.days_(1, 'sv'), '1 dag');
   assert.equal(app.dateLabel_('2026-03-04', 'sv'), '4 mars 2026');
   const legacy = form('2026-01-01', '2');
   delete legacy.language;
-  assert.equal(tracker.parseSettings_(legacy).language, 'en');
+  assert.equal(tracker.parseSettings_(legacy).language, 'auto');
 });
 
-test('Swedish sidebar with Finnish holidays queries both languages and deduplicates paginated results', () => {
+test('Swedish sidebar with Finnish holidays counts all languages across pages and saves custom keywords', () => {
   const queries = [];
   const urls = [];
   const calls = [];
@@ -493,8 +546,8 @@ test('Swedish sidebar with Finnish holidays queries both languages and deduplica
     Calendar: {Events: {list: (_, opts) => {
       if (opts.fields === 'timeZone') return {timeZone: 'Europe/Stockholm'};
       queries.push([opts.q, opts.pageToken]);
-      if (!opts.pageToken) return {nextPageToken: opts.q, items: [swedish, other]};
-      return {items: opts.q === 'Vacation' ? [english] : []};
+      if (!opts.pageToken) return {nextPageToken: 'next', items: [swedish, other]};
+      return {items: [english, swedish, vacation('2026-03-16', '2026-03-17', {summary: 'PTO: Berlin'})]};
     }}},
     CacheService: {getScriptCache: () => ({get: () => null, put: () => {}})},
     UrlFetchApp: {fetchAll: batch => batch.map(({url}) => {
@@ -508,14 +561,15 @@ test('Swedish sidebar with Finnish holidays queries both languages and deduplica
   calls.length = 0;
   app.saveVacationSettings({commonEventObject: {formInputs: form('2026-01-01', '5', '2,5', 'FI', 'sv')}});
   assert.deepEqual(JSON.parse(saved), {...settings, country: 'FI', monthlyRate: 2.5, language: 'sv'});
-  assert.deepEqual(queries, [['Semester', undefined], ['Semester', 'Semester'], ['Vacation', undefined], ['Vacation', 'Vacation']]);
+  assert.deepEqual(queries, [[undefined, undefined], [undefined, 'next']]);
   assert.deepEqual(urls, ['https://nagerholidays.com/api/v4/Holidays/FI/2026']);
-  assert.ok(sees('8 dagar kvar att boka'));
+  assert.ok(sees('7 dagar kvar att boka'));
   assert.ok(sees('Saldo idag'));
   assert.ok(sees('Betald semester 1 dag'));
   assert.ok(sees('Undantagna 1'));
   assert.ok(sees('[Vacation] Oslo'));
-  assert.ok(!sees('Loma: Turku'));
+  assert.ok(sees('Loma: Turku'));
+  assert.ok(!sees('PTO: Berlin'));
   assert.equal(calls.filter(([,v]) => typeof v === 'string' && v.includes('Semester: Vacation in Paris')).length, 1);
   calls.length = 0;
   app.vacationHome();
@@ -527,6 +581,21 @@ test('Swedish sidebar with Finnish holidays queries both languages and deduplica
   for (const code of ['sv', 'FI']) {
     assert.ok(calls.some(([name,, value, selected]) => name === 'addItem' && value === code && selected));
   }
+  calls.length = 0;
+  app.saveVacationSettings({commonEventObject: {formInputs: form('2026-01-01', '5', '2.5', 'FI', 'en')}});
+  assert.ok(sees('7 days left to book'));
+  assert.ok(sees('Semester: Vacation in Paris'));
+  calls.length = 0;
+  const inputs = form('2026-01-01', '5', '2.5', 'FI', 'auto');
+  inputs.keywords = {stringInputs: {value: ['PTO, Paid leave']}};
+  app.saveVacationSettings({commonEventObject: {formInputs: inputs}});
+  assert.deepEqual(JSON.parse(saved).keywords, ['PTO', 'Paid leave']);
+  assert.ok(sees('9 days left to book'));
+  assert.ok(sees('PTO: Berlin'));
+  assert.ok(!sees('Semester: Vacation in Paris'));
+  app.editVacationSettings();
+  assert.ok(sees('PTO, Paid leave'));
+  assert.ok(calls.some(([name,, value, selected]) => name === 'addItem' && value === 'auto' && selected));
 });
 
 test('setup preview responds to changes in rate and country', () => {
