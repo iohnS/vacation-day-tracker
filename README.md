@@ -4,7 +4,7 @@ Open [Setup.html](Setup.html) in a browser for a working example and installatio
 
 ## Updating an existing installation
 
-For the blue umbrella icon, replace `appsscript.json` in your existing Apps Script project. If you also need the latest tracking features, replace `Code.gs`. Save, reload Google Calendar and reopen the add-on. Calendar access remains read-only.
+For the colorful umbrella icon, copy the `addOns.common.logoUrl` value from [appsscript.json](appsscript.json) into your Apps Script manifest. Save and reload Google Calendar. The icon uses the [128 px PNG](assets/vacation-tracker-logo/vacation-tracker-128.png), which must remain publicly accessible at that URL. Only replace `Code.gs` if you also need the latest tracking features. Calendar access remains read-only.
 
 Open **Settings**. Your start date and opening balance carry over. Existing manual exclusions remain active until you save the new form. Saving replaces all manual exclusions with the selected country's holiday rules for the entire tracking period.
 

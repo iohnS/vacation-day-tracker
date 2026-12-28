@@ -3,7 +3,8 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 const manifest = read('appsscript.json');
-JSON.parse(manifest);
+const logoFile = path.basename(JSON.parse(manifest).addOns.common.logoUrl);
+const logo = fs.readFileSync(path.join(__dirname, 'assets', 'vacation-tracker-logo', logoFile), 'base64');
 
 function copyPanel(file, contents) {
   const escaped = contents.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
@@ -22,7 +23,6 @@ function renderGuide(code, calculations) {
 body{margin:0;background:#f8f8f2;color:#163d38;font:16px/1.55 "Segoe UI",sans-serif}
 main{max-width:1030px;margin:auto;padding:60px 5%}
 header{display:flex;align-items:center;gap:12px;font-weight:650;font-size:19px}
-svg{background:#ffcf74;border-radius:50%;padding:7px}
 h1{font:normal clamp(38px,5vw,58px)/1.08 Georgia,serif;letter-spacing:-.04em;margin:38px 0 16px}
 .lede{font-size:18px;color:#496460;max-width:620px;margin-bottom:36px}
 article{display:grid;grid-template-columns:1.55fr 1fr;gap:50px;align-items:start}
@@ -51,10 +51,10 @@ footer{color:#496460;font-size:14px;padding-top:20px;border-top:1px solid #c9d6d
 @media(max-width:760px){article{grid-template-columns:1fr;gap:12px}main{padding-top:26px}aside{grid-row:1;margin-bottom:20px}}
 </style></head>
 <body><main>
-<header><svg width="40" height="40" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 13Q16 -5 29 13ZM16 13V27M3 27H29M10 13Q16 -5 22 13"/></svg>Vacation days</header>
+<header><img width="40" height="40" src="data:image/png;base64,${logo}" alt="">Vacation days</header>
 <h1>Set up your Calendar sidebar</h1>
 <p class="lede">Track the days you’ve earned, used and booked. You’ll need a Google account and two files, both included here.</p>
-<p><b>Updating an existing installation?</b> Replace appsscript.json to get the blue umbrella icon. If you also need the latest tracking features, replace Code.gs. Save and reload Calendar.</p>
+<p><b>Updating the icon?</b> Copy the logoUrl value from appsscript.json in step 3 into your project's manifest. Save and reload Calendar. You can leave Code.gs unchanged.</p>
 <article><ol>
 <li><h2>Create a private project</h2>
 <p>Open <a href="https://script.google.com/home" target="_blank" rel="noopener">Google Apps Script</a> with the account you use for Calendar. Choose <b>New project</b>. Name the project <b>Vacation days</b>.</p></li>
@@ -65,7 +65,7 @@ ${copyPanel('Code.gs', code)}</li>
 <p>In <b>Project Settings</b>, enable <b>Show “appsscript.json” manifest file in editor</b>. Return to the editor, replace the contents of <b>appsscript.json</b> and save.</p>
 ${copyPanel('appsscript.json', manifest)}</li>
 <li><h2>Install for yourself</h2>
-<p>Choose <b>Deploy → Test deployments → Install → Done</b>. Refresh <a href="https://calendar.google.com/" target="_blank" rel="noopener">Google Calendar</a>. Open the blue umbrella icon on the right. Review permissions to run the add-on, read events on calendars you own and connect to the holiday service.</p>
+<p>Choose <b>Deploy → Test deployments → Install → Done</b>. Refresh <a href="https://calendar.google.com/" target="_blank" rel="noopener">Google Calendar</a>. Click the colorful umbrella with the checkmark on the right. Review permissions to run the add-on, read events on calendars you own and connect to the holiday service.</p>
 <details><summary>Already installed and seeing a permissions error?</summary>
 <p>If the error mentions <b>calendar.addons.execute</b> or <b>script.external_request</b>, repeat step 3 with the updated manifest, reload Calendar and reopen the add-on. Approve the new permission when prompted. If the error persists, uninstall and reinstall the add-on under <b>Deploy → Test deployments</b>, then reload Calendar.</p></details></li>
 <li><h2>Enter your starting balance</h2>
