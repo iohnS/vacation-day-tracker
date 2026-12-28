@@ -8,11 +8,28 @@ If you already use the Nordic holiday version, replace only `Code.gs` in your ex
 
 Open **Settings**. Your start date and opening balance carry over. Existing manual exclusions remain active until you save the new form. Saving replaces all manual exclusions with the selected country's holiday rules for the entire tracking period.
 
+## Language and holiday calendar
+
+Open **Settings**, choose **Language** and **Holiday calendar** separately and save. For example, choose **Svenska** for Swedish labels and event titles, and **Finland** for Finnish public holidays. Åland has its own holiday calendar and uses the same Swedish language option. The language defaults to English on existing installations.
+
+| Language | Recognized title words |
+| --- | --- |
+| English | Vacation |
+| Svenska | Semester |
+| Dansk | Ferie |
+| Norsk bokmål | Ferie |
+| Suomi | Loma, Vuosiloma |
+| Íslenska | Orlof, Frí, Sumarfrí |
+| Føroyskt | Frítíð, Feria |
+| Kalaallisut | Sulinngiffeqarneq, Sulinngiffik |
+
+The tracker searches for the selected language's words and always accepts `Vacation`. With **Svenska**, use `Semester`, `Semester: Paris`, `Semester - Paris` or `[Semester] Paris`. Switching languages recalculates all years. An event with a word specific to the previous language stops counting until you switch back or rename it. Calendar entries remain unchanged. The add-on name in Google's toolbar stays **Vacation days**.
+
 ## Start date, monthly vacation days and holidays
 
 - **Start date** uses a calendar picker. A future date keeps today's balance at zero and shows the start year's bookings and year-end forecast. The opening balance takes effect on the selected date.
 - **Vacation days earned per month** defaults to 2. Enter zero or a positive number with up to six decimal places. Both `2.5` and `2,5` work. The rate applies retroactively from the tracking start date and to projections.
-- **Work country or region** offers Denmark, the Faroe Islands, Finland, Greenland, Iceland, Norway, Sweden and Åland. Select **Weekends only** to count all weekdays. If your old location is no longer listed, choose a new option and save. This applies across all years regardless of each trip's location.
+- **Holiday calendar** offers Denmark, the Faroe Islands, Finland, Greenland, Iceland, Norway, Sweden and Åland. Select **Weekends only** to count all weekdays. If your old location is no longer listed, choose a new option and save. This applies across all years regardless of each trip's location.
 - The [Nager.Holidays API](https://nagerholidays.com/api) supplies nationwide holidays classified as public. Regional holidays and workplace-specific days off can differ. The app sends only the country code and year for years containing vacation. Holiday dates are cached for up to six hours. If lookup fails, press **Retry**. The app hides the balance until all required years load.
 - The [service terms](https://nagerholidays.com/legal/termsofservice) cover private use and require sponsorship for commercial use.
 

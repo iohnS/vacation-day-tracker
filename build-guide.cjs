@@ -56,7 +56,7 @@ footer{color:#496460;font-size:14px;padding-top:20px;border-top:1px solid #c9d6d
 <header><svg width="40" height="40" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M3 13Q16 -5 29 13ZM16 13V27M3 27H29M10 13Q16 -5 22 13"/></svg>Vacation days</header>
 <h1>Set up your Calendar sidebar</h1>
 <p class="lede">Track the days you’ve earned, used and booked. You’ll need a Google account and two files, both included here.</p>
-<p><b>Updating from the Nordic holiday version?</b> Replace Code.gs in your existing project and reload Calendar. No new permissions are needed for the paid and unpaid breakdown.</p>
+<p><b>Updating from the Nordic holiday version?</b> Replace Code.gs in your existing project and reload Calendar. Open Settings to choose your language and holiday calendar. No new permissions are needed.</p>
 <article><ol>
 <li><h2>Create a private project</h2>
 <p>Open <a href="https://script.google.com/home" target="_blank" rel="noopener">Google Apps Script</a> with the account you use for Calendar. Choose <b>New project</b>. Name the project <b>Vacation days</b>.</p></li>
@@ -72,7 +72,8 @@ ${copyPanel('appsscript.json', manifest)}</li>
 <p>If the error mentions <b>calendar.addons.execute</b> or <b>script.external_request</b>, repeat step 3 with the updated manifest, reload Calendar and reopen the add-on. Approve the new permission when prompted. If the error persists, uninstall and reinstall the add-on under <b>Deploy → Test deployments</b>, then reload Calendar.</p></details></li>
 <li><h2>Enter your starting balance</h2>
 <p>Pick a <b>Start date</b> on the calendar. Future dates work too. Enter the days already available at the start of that date. Set <b>Vacation days earned per month</b> to your rate, such as 2.5. Each month’s days become available on the first of the next month, even if you start mid-month.</p>
-<p>Choose your Nordic <b>Work country or region</b> to skip public holidays from the <a href="https://nagerholidays.com/api">Nager.Holidays API</a>. Choose <b>Weekends only</b> to count all weekdays. Saving replaces any old manual exclusions.</p>
+<p>Choose <b>Language</b> for the sidebar and event titles. Choose <b>Holiday calendar</b> separately to skip public holidays from the <a href="https://nagerholidays.com/api">Nager.Holidays API</a>. Choose <b>Weekends only</b> to count all weekdays. Saving replaces any old manual exclusions.</p>
+<p>For example, select <b>Svenska</b> and <b>Finland</b> to track <b>Semester: Paris</b> using Finnish holidays. The tracker matches the selected language and always accepts <b>Vacation</b>. Changing the language also changes which past titles count.</p>
 <p>Check <b>Use by 31 Dec</b> for vacation days you still need to take this year. Only unused days earned in October, November and December carry into the next year. The tracker uses days that expire soonest first.</p>
 <p>Each event shows how much leave is paid by the balance available on each vacation date. Any uncovered time appears as unpaid. Later earnings stay available for later trips.</p>
 <p>Save your settings. Create an all-day event titled <b>Vacation: Paris</b> on your primary calendar. Select <b>Refresh</b> in the sidebar after adding, changing or deleting events.</p></li>
