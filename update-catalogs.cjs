@@ -1,4 +1,4 @@
-// Optional data refresh. Normal builds use the checked-in snapshots, offline.
+// Refresh the Nager.Holidays country list. Normal builds use the checked-in list offline.
 const fs = require('node:fs');
 const path = require('node:path');
 const save = (name, data) => fs.writeFileSync(path.join(__dirname, 'config', name + '.json'),

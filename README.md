@@ -6,23 +6,43 @@ Open [Setup.html](Setup.html) in a browser for a working example and installatio
 
 For the colorful umbrella icon, copy the `addOns.common.logoUrl` value from [appsscript.json](appsscript.json) into your Apps Script manifest. Save and reload Google Calendar. The icon uses the [128 px PNG](assets/vacation-tracker-logo/vacation-tracker-128.png), which must remain publicly accessible at that URL. Only replace `Code.gs` if you also need the latest tracking features. Calendar access remains read-only.
 
-For worldwide settings, replace `Code.gs`, save and reload Calendar. This update keeps the existing manifest and permissions. Open **Settings**. Your start date, opening balance, holiday calendar and custom keywords carry over. Existing manual exclusions remain active until you save the new form. Saving replaces all manual exclusions with the selected country's holiday rules for the entire tracking period.
+Replace `Code.gs`, save and reload Calendar. The manifest and permissions are unchanged. Existing settings become the initial policy. Old manually skipped dates remain active until you save the initial settings.
+
+## Policy history
+
+Open **Settings → Policy history & changes**, choose an effective date and select **Add change**. The editor copies the rules in effect on that date. Adjust them, save and select **Done**. Each policy lasts until the next saved policy. You can schedule future changes and enter past ones.
+
+For example, to raise your rate from 2 to 2.5 days in July, add a change dated July 1. June still pays 2 days on July 1. July pays 2.5 days on August 1. With no other changes, the full calendar year earns 27 days. Try this in the [offline preview](Setup.html).
+
+Use **Edit** to correct a policy. **Remove** restores the preceding policy for that interval after confirmation. The initial policy is edited in **Settings**. Corrections can recalculate earlier trips. Later policies are independent copies. Review any later entries if a correction should apply to them too.
+
+| Setting | When it can change |
+| --- | --- |
+| Workdays, holiday calendar, borrowing | Any date. A trip can span several policies. |
+| Monthly rate | First of the month or vacation year. The rate at month-end determines that month's earnings. |
+| Annual allowance, monthly vs annual, vacation year start, carryover and expiry | On the existing vacation year's reset date. Changing the reset can create a short period ending just before the new reset. |
+| Start date, opening balance, vacation keywords | Global. Start and opening belong to the initial policy. Keywords match events across the whole history. |
+
+Dates in history must be unique. Saving validates the entire sequence, including later changes. To move a change, remove it and add it on the correct date. A failed validation leaves saved settings intact.
 
 ## Holiday calendar and vacation keywords
 
-The sidebar uses English for every country. In **Settings**, start typing a country or territory in **Holiday calendar** and select a suggestion. You can also enter a two-letter code such as `JP`, `IN`, `BR` or `GB`. Clear the field and save for **Weekends only**.
+The sidebar uses English for every country. In **Settings**, start typing a country or territory in **Holiday calendar** and select a suggestion. You can also enter a two-letter code such as `JP`, `SE`, `BR` or `GB`. Clear the field to skip public holidays and count only your selected working days.
 
 **Vacation keywords** shows the [full default list](config/keywords.json) or your saved custom list. All keywords work with every holiday calendar. For example, `Vacation: Paris`, `Semester: Paris` and `[Ferie] Paris` all count by default.
 
 Separate keywords with commas, semicolons or new lines. Adding `PTO` lets you use `PTO: Paris` or `[PTO] Paris`. Saving a custom list replaces the defaults. Clear the field and save to restore the full list. Existing custom lists carry over when you upgrade.
 
-## Start date, monthly vacation days and holidays
+## Allowances and working days
 
 - **Start date** uses a calendar picker. A future date keeps today's balance at zero and shows the start year's bookings and year-end forecast. The opening balance takes effect on the selected date.
-- **Vacation days earned per month** defaults to 2. Enter zero or a positive number with up to six decimal places. Both `2.5` and `2,5` work. The rate applies retroactively from the tracking start date and to projections.
-- **Holiday calendar** offers 250 country and territory codes. One calendar applies across the full tracking period, regardless of each trip's location. Weekends remain Saturday and Sunday. Regional holidays and workplace-specific days off can differ.
-- The [Nager.Holidays API](https://nagerholidays.com/api) supplies nationwide public holidays for [205 locations](config/nager.json). Only the country code and year for years containing vacation are sent. Holiday dates are cached for up to six hours. The [service terms](https://nagerholidays.com/legal/termsofservice) cover private use and require sponsorship for commercial use.
-- For the other 45 codes the add-on includes a snapshot from [Python Holidays](https://holidays.readthedocs.io/en/latest/) under its [MIT license](config/holidays-LICENSE.txt). Dates span 2000–2040 where available. For example, Sri Lanka currently has dates up to 2027. Future holidays, particularly lunar dates, can change. Bouvet Island, Heard Island and McDonald Islands, and British Indian Ocean Territory have no listed dates and are marked **Weekends only**.
+- **Vacation days earned per month** defaults to 2. Enter zero or a positive number with up to six decimal places. Both `2.5` and `2,5` work. A partial starting month earns the full amount. Days become available on the first of the following month.
+- **Annual allowance up front** grants the full amount on the first tracking date and each vacation year reset, even in a short period. Enter the opening balance before this grant. If your first allowance is smaller, enter that amount as the initial annual allowance and schedule the normal amount at the next reset.
+- **Vacation year starts** takes a recurring `MM-DD` date, default `01-01`. For example, `04-01` runs April 1 through March 31. Recurring dates must exist every year. A mid-month reset assigns the entire month's grant to the period containing the last day of the month.
+- **Working days** defaults to Monday through Friday. Select any nonempty combination of weekdays.
+- **Holiday calendar** lists only countries and territories in the [Nager.Holidays catalog](config/nager.json). Each vacation date uses its policy's country regardless of trip location. A public holiday only skips a date if it is a working day. Regional holidays and workplace-specific days off can differ.
+- The [Nager.Holidays API](https://nagerholidays.com/api) supplies nationwide public holidays for all supported locations. Only the country code and year for years containing vacation are sent. Holiday dates are cached for up to six hours. The [service terms](https://nagerholidays.com/legal/termsofservice) cover private use and require sponsorship for commercial use.
+- If a saved country is unavailable, the sidebar lists the affected policies. Edit each one and choose a supported calendar or clear the field to use only your work schedule. Your selections stay unchanged until you save.
 - A failed lookup or missing calendar year hides the balance to prevent silently charging a holiday. Retry a temporary failure or check your settings and calendar coverage.
 
 ## What counts
@@ -31,35 +51,43 @@ Create an all-day event on your primary calendar. Use `Vacation`, `Vacation: Par
 
 The add-on reads the relevant event fields for the tracking window in pages and checks titles inside Apps Script. It discards unrelated events. No calendar data or custom keywords go to a translation service.
 
-The tracker counts Monday through Friday and excludes applicable public holidays. It skips timed events, declined invitations and cancellations. Recurring events count per occurrence. When trips overlap, the earliest trip gets the shared date. Events spanning a boundary show their original dates with only the qualifying days charged.
+The tracker counts your selected working days and excludes applicable public holidays. It skips timed events, declined invitations and cancellations. Recurring events count per occurrence. When trips overlap, the earliest trip gets the shared date. Events spanning a boundary show their original dates with only the qualifying days charged.
 
 ## Paid and unpaid vacation
 
 Each trip shows the number of paid and unpaid days in the sidebar. Unpaid time appears in red. These are estimates based on your settings. Calendar events stay unchanged.
 
-The tracker processes each eligible day in date order. It uses opening days or carryover plus vacation days available by that date, less paid leave already taken or booked for earlier dates. An event spanning the first of a month can use the previous month's earnings from that date onward. The tracker allows fractional days. Once the balance runs out, remaining time is unpaid and leaves later earnings untouched.
+The tracker processes each eligible day in date order. It uses opening days or carryover plus vacation days available by that date, less paid leave already taken or booked for earlier dates. An event spanning the first of a month can use the previous month's earnings from that date onward. The tracker allows fractional days. By default, once the balance runs out, remaining time is unpaid and leaves later earnings untouched.
 
-For example, with a January 1 start, zero opening days and 2.5 days earned each month, all ten weekdays of a January trip are unpaid. On February 1 you have 2.5 days available. Moving or canceling earlier events recalculates how many paid days are available for later trips.
+**Borrow future days** lets a trip use the remaining scheduled earnings in that vacation year. Borrowed days are included in paid days and identified separately on the trip. The balance can go negative until earnings catch up. Extra time beyond that limit is unpaid. Changing a future rate can affect coverage for earlier trips that borrowed against that year's total.
 
-## How the balance works
+For example, with borrowing off, a January 1 start, zero opening days and 2.5 days earned each month, all ten weekdays of a January trip are unpaid. On February 1 you have 2.5 days available. Moving or canceling earlier events recalculates how many paid days are available for later trips.
 
-Enter your opening balance as the days already available on the start date, before using any leave that day. Each month's earnings become available on the first of the following month. A partial starting month earns the full monthly amount on the next first. The primary calendar’s time zone determines today.
+## Carryover and expiry
 
-The tracker uses the opening balance and January–September vacation days first. Any of these days left after December 31 expire. Only unused vacation days earned in October–December of that year carry into the next year. Carried days expire at the end of that next year. Only a manually entered negative opening balance can cause a shortfall. Trips spanning New Year are split by the actual dates taken.
+The default policy carries unused October–December earnings into the next calendar year. Opening days and January–September earnings expire on December 31. At two days per month over a full year with no opening balance, you earn 24 days. Taking 15 paid days leaves three to use by December 31 and six to carry over.
 
-For example, at two days per month over a full year with no opening balance, you earn 24 days. Taking 15 paid days leaves three to use by December 31 and six to carry over. Taking 20 paid days leaves four to carry over.
+Choose one transfer rule. Only the matching rule's fields affect the calculation.
 
-| Sidebar figure | Calculation |
+- **Selected earning months** takes a comma-separated list such as `10, 11, 12`. Eligible earnings are used after other available days. An annual grant belongs to its grant month. Opening days have no earning month.
+- **All unused days**, **No carryover**, **Up to a fixed limit** and **Percentage of unused days** apply to unspent days from this period, including the initial opening adjustment.
+
+Transferred days keep the original deadline. They cannot transfer again to get a new deadline. Enter `next` for the end of the following vacation year under the granting policy, `never` for no expiry, or a recurring date like `03-31` for the first March 31 after closing. Days are usable through that date. Transfers expiring this period are spent first, then current earnings, then longer-lived transfers. A remaining negative adjustment rolls forward.
+
+The last month's grant counts in the closing forecast even if released the next day. Carryover rules apply to it. For example, with no borrowing or carryover, December's grant expires before it can be used. The sidebar separates this loss from days you can still book.
+
+## Reading the sidebar
+
+| Figure | Meaning |
 | --- | --- |
-| Balance today | Opening balance + vacation days earned − paid days used − expired days |
-| Left to book | Today's balance after reserving paid bookings this calendar year, with a minimum of zero. Each trip's own estimate also accounts for earnings by its dates. |
-| Starting days | The previous year's carryover or shortfall. The first tracking year uses the opening amount you entered. |
-| Total earned in the year | All monthly earnings for the tracking period in that year, excluding starting days. December counts toward the annual forecast and becomes available once, in the next January 1 opening balance. |
-| Use by 31 Dec | Days still to take after allowing for paid leave already used or booked and the October–December carryover rule. The deadline and amount appear in red when days are at risk. |
+| Balance today | Opening balance + days released − paid days used − expired transfers |
+| Left to book | Today's balance plus any permitted advance, less paid bookings in this period, with a minimum of zero. Each trip's estimate uses its actual dates. |
+| Starting days | Previous carryover or shortfall. The first period uses the opening amount entered. |
+| Total earned | All grants belonging to the displayed period, excluding starting days. |
+| Use by | Remaining days at risk after planned leave. Multiple deadlines can appear. |
+| Expires before release | Part of the final monthly payment lost at reset without a chance to spend it. |
 
-The summary shows earned, used and booked days for the displayed year. The event list still includes upcoming trips through the following December. Open **Settings** to review your start date, opening balance, monthly rate and holiday calendar.
-
-Negative values show a shortfall. No time-based job runs. Click **Refresh** after editing Calendar or when a new month begins. Only settings are stored. Rebuilding the totals from events means editing or deleting old events also changes the balance.
+The primary calendar's time zone determines today. Events are shown through the following vacation period. Click **Refresh** after editing Calendar or when a new month begins. Only settings and policy history are saved in user properties. Calendar changes and corrections recalculate totals from scratch. No scheduled job runs.
 
 ## Development
 
@@ -67,13 +95,15 @@ Edit the files in [src](src/) and [config](config/). The generated `Code.gs` and
 
 ```sh
 node build.cjs
-node --test vacation.test.cjs
+node --test
 ```
 
-The English interface labels live in [config/messages.json](config/messages.json). Default vacation titles are defined in [config/keywords.json](config/keywords.json).
+[src/policies.js](src/policies.js) resolves dated policies, periods and grants. [src/calculations.js](src/calculations.js) allocates leave in date order and closes each period. Both files run in the sidebar and the offline example. The settings parser validates the timeline before saving it in one user property. If the history grows too large to save, the previous copy remains intact.
 
-Normal builds run offline. To refresh the data snapshots, run `node update-catalogs.cjs` to read the public country list, then run `python update-holidays.py` with the Python package `holidays==0.111` installed. Review the coverage report, any changes to the provider lists and the corresponding tests before rebuilding. No Python installation is needed for users.
+Shared English labels live in [config/messages.json](config/messages.json). Default vacation titles are defined in [config/keywords.json](config/keywords.json).
 
-Run the build and tests after editing the sources, then copy the generated `Code.gs` into Apps Script. The country catalog and offline holidays are included in the script.
+Normal builds run offline. To refresh the country list from Nager.Holidays, run `node update-catalogs.cjs` and review changes to `config/nager.json` before rebuilding.
+
+Run the build and tests after editing the sources, then copy the generated `Code.gs` into Apps Script. The script includes the country list and retrieves holiday dates from Nager.Holidays at runtime.
 
 For a live check after [personal installation](https://developers.google.com/workspace/add-ons/how-tos/testing-workspace-addons), add an all-day Vacation event on an unbooked weekday within the reporting window. Choose a day that isn't a holiday. Refresh and verify that the paid and unpaid amounts add up to one day. Move it to an unbooked weekday public holiday and verify that the day is skipped. Delete the test event and refresh.

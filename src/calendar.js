@@ -49,38 +49,42 @@ function holidayDates_(response, country, year) {
 }
 
 function holidaysForTrips_(settings, through, events) {
-  const country = settings.country;
-  if (!country) return [];
-  // Only request years with a vacation inside the reporting window.
-  const years = new Set();
+  const policies = policyHistory_(settings);
+  const requests = new Map();
   for (const event of events.filter(vacationMatcher_(settings))) {
-    const start = event.start.date < settings.start ? settings.start : event.start.date;
-    const end = isoDay_(dayNumber_(event.end.date) - 1);
-    const last = end > through ? through : end;
-    if (start > last) continue;
-    for (let year = Number(start.slice(0, 4)); year <= Number(last.slice(0, 4)); year++) {
-      years.add(year);
-    }
-  }
-  if (!years.size) return [];
-  const calendar = SUPPLEMENTAL.dates[country];
-  if (calendar) {
-    // Territories with no published calendar are explicitly labelled weekends only.
-    if (!calendar.some(Boolean)) return [];
-    const dates = [];
-    for (const year of years) {
-      const packed = calendar[year - SUPPLEMENTAL.first];
-      if (!packed) {
-        const error = new Error('No bundled holiday dates for ' + country + ' in ' + year);
-        error.missingYear = year;
-        throw error;
-      }
-      for (let i = 0; i < packed.length; i += 4) {
-        dates.push(year + '-' + packed.slice(i, i + 2) + '-' + packed.slice(i + 2, i + 4));
+    const first = event.start.date < settings.start ? settings.start : event.start.date;
+    const until = event.end.date;
+    for (let i = 0; i < policies.length; i++) {
+      const {country, effectiveFrom} = policies[i];
+      if (!country || effectiveFrom >= until || effectiveFrom > through) continue;
+      const start = effectiveFrom > first ? effectiveFrom : first;
+      const next = policies[i + 1]?.effectiveFrom;
+      const end = next && next < until ? next : until;
+      if (end <= start || start > through) continue;
+      const last = isoDay_(dayNumber_(end) - 1);
+      const finalYear = Number((last > through ? through : last).slice(0, 4));
+      if (!requests.has(country)) requests.set(country, new Set());
+      for (let year = Number(start.slice(0, 4)); year <= finalYear; year++) {
+        requests.get(country).add(year);
       }
     }
-    return dates;
   }
+  const holidays = [];
+  for (const [country, years] of requests) {
+    try {
+      for (const date of holidayYears_(country, years)) {
+        if (policyOn_(policies, date).country === country) holidays.push(date);
+      }
+    } catch (error) {
+      error.country = country;
+      throw error;
+    }
+  }
+  return holidays.sort();
+}
+
+function holidayYears_(country, years) {
+  if (!COUNTRY_CODES.includes(country)) throw new Error(TEXT.badCountry);
   const cache = CacheService.getScriptCache();
   const key = year => 'holidays:v4:' + country + ':' + year;
   const dates = [];

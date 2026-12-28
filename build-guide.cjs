@@ -69,13 +69,16 @@ ${copyPanel('appsscript.json', manifest)}</li>
 <details><summary>Already installed and seeing a permissions error?</summary>
 <p>If the error mentions <b>calendar.addons.execute</b> or <b>script.external_request</b>, repeat step 3 with the updated manifest, reload Calendar and reopen the add-on. Approve the new permission when prompted. If the error persists, uninstall and reinstall the add-on under <b>Deploy → Test deployments</b>, then reload Calendar.</p></details></li>
 <li><h2>Enter your starting balance</h2>
-<p>Pick a <b>Start date</b> on the calendar. Future dates work too. Enter the days already available at the start of that date. Set <b>Vacation days earned per month</b> to your rate, such as 2.5. Each month’s days become available on the first of the next month, even if you start mid-month.</p>
-<p>Search <b>Holiday calendar</b> by country name or code, such as <b>Japan</b> or <b>JP</b>. Select a suggestion or enter an exact code. Clear the field and save to count all weekdays. The sidebar stays in English.</p>
-<p>Most national public holidays come from the <a href="https://nagerholidays.com/api">Nager.Holidays API</a>. Other calendars use bundled dates from <a href="https://holidays.readthedocs.io/en/latest/">Python Holidays</a> for 2000–2040 where available. Some years have limited coverage. Territories without listed dates are marked <b>Weekends only</b>.</p>
+<p>Pick a <b>Start date</b> on the calendar. Future dates work too. Enter your opening days before any new grant. Choose monthly earnings or a full annual allowance up front. Monthly days become available on the first of the following month, even if you start mid-month. Annual days are granted on the start date and each reset.</p>
+<p>Enter the vacation year start as <b>MM-DD</b>, for example <b>04-01</b> for April 1. Select the days you work.</p>
+<p>Search <b>Holiday calendar</b> by country name or code, such as <b>Japan</b> or <b>JP</b>. Select a suggestion or enter an exact code. Clear the field and save to count all selected workdays. The sidebar stays in English.</p>
+<p>All national public holidays come from the <a href="https://nagerholidays.com/api">Nager.Holidays API</a>. If an existing calendar is unavailable, edit the flagged policy and select a supported country or clear the holiday field. Save to recalculate your balance.</p>
 <p><b>Vacation keywords</b> lists the titles that count as leave. For example, <b>Vacation: Paris</b> and <b>Semester: Paris</b> work with any holiday calendar. Add or remove keywords using commas or new lines. Clear the field and save to restore the full list.</p>
-<p>Check <b>Use by 31 Dec</b> for vacation days you still need to take this year. Only unused days earned in October, November and December carry into the next year. The tracker uses days that expire soonest first.</p>
-<p>Each event shows how much leave is paid by the balance available on each vacation date. Any uncovered time appears as unpaid. Later earnings stay available for later trips.</p>
+<p>By default only unused October–December earnings carry over. Choose specific earning months, a fixed limit, a percentage, all or none. Enter <b>next</b>, <b>never</b> or a last usable date like <b>03-31</b> for transferred days. Check <b>Use by</b> for upcoming deadlines. With no carryover or borrowing, December’s payment expires before release on January 1.</p>
+<p>Each event shows how much leave is paid by the balance available on each vacation date. Any uncovered time appears as unpaid. Turn on borrowing to cover shortfalls with future earnings from the same vacation year.</p>
 <p>Save your settings. Create an all-day event titled <b>Vacation: Paris</b> on your primary calendar. Select <b>Refresh</b> in the sidebar after adding, changing or deleting events.</p></li>
+<li><h2>When your policy changes</h2>
+<p>Open <b>Settings → Policy history &amp; changes</b>, choose an effective date, then <b>Add change</b>. Edit the copied policy and save. Select <b>Done</b> to see the recalculated forecast. Change rates on the first of a month and change the annual grant, method, reset or carryover at the existing year boundary. Editing the initial settings corrects earlier dates.</p></li>
 </ol>
 <aside><h2>Try an example</h2>
 <div aria-live="polite"><strong id="remaining">4 days</strong>left to book</div>
@@ -83,6 +86,8 @@ ${copyPanel('appsscript.json', manifest)}</li>
 <hr>
 <label>Opening balance <input type="number" step="0.5" value="0" id="opening"></label>
 <label>Vacation days per month <input type="number" step="0.1" min="0" value="2.5" id="rate"></label>
+<label>New monthly rate from July 1 <input type="number" step="0.1" min="0" placeholder="Same" id="julyRate"></label>
+<p>Try a July change. It affects the forecast while January and February keep the original rate.</p>
 <label>Earned in January and February <b id="earned">+5</b></label>
 <hr>
 <h2>January 12–23</h2>
@@ -137,7 +142,12 @@ function preview() {
     }
     events.push(trip('december', '2026-12-01', isoDay_(end)));
   }
-  const report = calculate_({country, opening, monthlyRate: rate, start: '2026-01-01'},
+  const start = '2026-01-01';
+  const first = {...defaultPolicy_(start), country, monthlyRate: rate};
+  const policies = [first];
+  const july = byId('julyRate').value;
+  if (july !== '') policies.push({...first, effectiveFrom: '2026-07-01', monthlyRate: Math.max(0, Number(july))});
+  const report = calculate_({opening, policies, start},
     '2026-03-15', '2026-12-31', events, ['2026-04-03', '2026-04-06']);
   for (const id of ['january', 'april', 'december']) {
     const item = report.trips.find(t => t.event.id === id);
@@ -153,7 +163,7 @@ function preview() {
   const left = report.available;
   byId('remaining').textContent = days_(left);
 }
-byId('opening').oninput = byId('rate').oninput = byId('extra').oninput = byId('book').onchange = byId('sweden').onchange = preview;
+byId('julyRate').oninput = byId('opening').oninput = byId('rate').oninput = byId('extra').oninput = byId('book').onchange = byId('sweden').onchange = preview;
 preview();
 </script></body></html>`;
 }

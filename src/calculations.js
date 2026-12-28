@@ -21,79 +21,135 @@ function earned_(start, through, monthlyRate = DEFAULT_MONTHLY_RATE) {
   return roundDays_(Math.max(0, months) * monthlyRate);
 }
 
-function planningYear_(start, today) {
-  return Number((start > today ? start : today).slice(0, 4));
-}
-
-// Match the precision accepted by the monthly rate field.
 function roundDays_(days) {
   return Number(days.toFixed(6));
 }
 
-// Allocate leave in date order. Unpaid leave never draws on later earnings.
-function yearBalances_(settings, today, through, datesByYear) {
-  const focusYear = planningYear_(settings.start, today);
-  const firstYear = Number(settings.start.slice(0, 4));
-  const lastYear = Number(through.slice(0, 4));
-  const byYear = {};
-  let opening = settings.opening;
-  let expired = 0;
-  for (let year = firstYear; year <= lastYear; year++) {
-    const start = year === firstYear ? settings.start : year + '-01-01';
-    const end = year === lastYear ? through : year + '-12-31';
-    const october = year + '-10-01';
-    // December belongs to this earning year but becomes spendable on January 1.
-    // Include it once in the closing forecast and next year's opening balance.
-    // Individual trips below can only use days already available on their dates.
-    const close = end.endsWith('-12-31') ? (year + 1) + '-01-01' : end;
-    const earned = earned_(start, close, settings.monthlyRate);
-    const eligible = earned_(start > october ? start : october, close, settings.monthlyRate);
-    let paidUsed = 0;
-    let paidBooked = 0;
-    let unpaidUsed = 0;
-    let unpaidBooked = 0;
-    const dates = datesByYear[year] || [];
-    dates.sort((a, b) => a.date.localeCompare(b.date));
-    for (const {date, trip} of dates) {
-      const accrued = earned_(start, date, settings.monthlyRate);
-      const available = roundDays_(opening + accrued - paidUsed - paidBooked);
-      const paid = Math.min(1, Math.max(0, available));
-      const unpaid = roundDays_(1 - paid);
-      trip.paid = roundDays_(trip.paid + paid);
-      trip.unpaid = roundDays_(trip.unpaid + unpaid);
-      if (date <= today) {
-        paidUsed = roundDays_(paidUsed + paid);
-        unpaidUsed = roundDays_(unpaidUsed + unpaid);
-      } else {
-        paidBooked = roundDays_(paidBooked + paid);
-        unpaidBooked = roundDays_(unpaidBooked + unpaid);
+function sumDays_(rows) {
+  return roundDays_(rows.reduce((total, row) => total + row.amount, 0));
+}
+
+function transferable_(policy, unused, eligible) {
+  switch (policy.carryover) {
+    case 'none': return 0;
+    case 'all': return unused;
+    case 'limit': return Math.min(unused, policy.carryLimit);
+    case 'percent': return roundDays_(unused * policy.carryPercent / 100);
+    case 'months': return Math.min(unused, eligible);
+    default: throw new Error('Unknown carryover rule.');
+  }
+}
+
+// Keep each transfer's original deadline. A later policy cannot extend it or
+// transfer it again. The opening adjustment belongs only to the first period.
+function settlePeriod_(policies, period, today, dates, adjustment, incoming) {
+  const {start, end, next, policy} = period;
+  const grants = grants_(policies, period);
+  const earned = sumDays_(grants);
+  const opening = roundDays_(adjustment + sumDays_(incoming));
+  const result = {start, end, opening, earned, released: sumDays_(grants.filter(g => g.date <= today)),
+    paidUsed: 0, unpaidUsed: 0, paidBooked: 0, unpaidBooked: 0, expired: 0, deadlines: []};
+  let fresh = adjustment;
+  let eligible = 0;
+  let unreleased = earned;
+  let index = 0;
+
+  function release(date) {
+    while (index < grants.length && grants[index].date <= date) {
+      const grant = grants[index++];
+      fresh = roundDays_(fresh + grant.amount);
+      unreleased = roundDays_(unreleased - grant.amount);
+      if (policy.carryMonths.includes(grant.month)) {
+        eligible = Math.max(0, Math.min(fresh, roundDays_(eligible + grant.amount)));
       }
     }
-    const spent = roundDays_(paidUsed + paidBooked);
-    const remaining = roundDays_(opening + earned - spent);
-    // Spend expiring days first. Only unused October–December earnings carry.
-    const carry = roundDays_(Math.max(0, Math.min(eligible, remaining)));
-    const deficit = Math.max(0, -remaining);
-    const expiring = Math.max(0, roundDays_(remaining - carry));
-    byYear[year] = {opening, earned, spent, paidUsed, paidBooked, unpaidUsed, unpaidBooked,
-      remaining, expiring, carry, deficit};
-    if (year < focusYear) expired += expiring;
-    opening = carry - deficit;
   }
-  return {byYear, expired};
+
+  function expireBefore(date) {
+    for (const pool of incoming) {
+      if (!pool.amount || !pool.expires || pool.expires >= date) continue;
+      if (pool.expires < today) result.expired = roundDays_(result.expired + pool.amount);
+      else result.deadlines.push({date: pool.expires, amount: pool.amount});
+      pool.amount = 0;
+    }
+  }
+
+  // Transfers are sorted by last usable date, permanent balances last.
+  function spendTransfers(needed, untilEnd) {
+    for (const pool of incoming) {
+      if (Boolean(pool.expires && pool.expires <= end) !== untilEnd) continue;
+      const used = Math.min(needed, pool.amount);
+      pool.amount = roundDays_(pool.amount - used);
+      needed = roundDays_(needed - used);
+    }
+    return needed;
+  }
+
+  for (const {date, trip, borrow} of dates) {
+    expireBefore(date);
+    release(date);
+    let needed = spendTransfers(1, true);
+    const fromFresh = Math.min(needed, Math.max(0, fresh));
+    fresh = roundDays_(fresh - fromFresh);
+    eligible = Math.min(eligible, Math.max(0, fresh));
+    needed = spendTransfers(roundDays_(needed - fromFresh), false);
+    const borrowed = borrow ? Math.min(needed, Math.max(0, roundDays_(fresh + unreleased))) : 0;
+    fresh = roundDays_(fresh - borrowed);
+    const unpaid = roundDays_(needed - borrowed);
+    const paid = roundDays_(1 - unpaid);
+    trip.borrowed = roundDays_(trip.borrowed + borrowed);
+    trip.paid = roundDays_(trip.paid + paid);
+    trip.unpaid = roundDays_(trip.unpaid + unpaid);
+    const suffix = date <= today ? 'Used' : 'Booked';
+    result['paid' + suffix] = roundDays_(result['paid' + suffix] + paid);
+    result['unpaid' + suffix] = roundDays_(result['unpaid' + suffix] + unpaid);
+  }
+
+  // Close after the last trip. A month ending on the last day belongs to
+  // this forecast but cannot fund leave before the next first without borrowing.
+  release(end);
+  const spendable = Math.max(0, fresh);
+  const spendableEligible = eligible;
+  release(next);
+  expireBefore(end);
+  const unused = Math.max(0, fresh);
+  const transfer = transferable_(policy, unused, eligible);
+  const due = sumDays_(incoming.filter(pool => pool.expires === end));
+  const expiring = roundDays_(due + unused - transfer);
+  // Some policies forfeit the final payment before it can ever be used.
+  // Don't tell someone to book days that won't be available by the deadline.
+  const finalPayment = roundDays_(unused - spendable);
+  const eligiblePayment = roundDays_(eligible - spendableEligible);
+  result.forfeited = policyOn_(policies, end).borrow ? 0 :
+    roundDays_(finalPayment - transferable_(policy, finalPayment, eligiblePayment));
+  result.deadlines.push({date: end, amount: roundDays_(expiring - result.forfeited)});
+  result.expiring = roundDays_(sumDays_(result.deadlines) + result.forfeited);
+  result.spent = roundDays_(result.paidUsed + result.paidBooked);
+  result.remaining = roundDays_(fresh + sumDays_(incoming));
+  result.deficit = Math.max(0, -fresh);
+  const outgoing = incoming.filter(pool => pool.amount && pool.expires !== end);
+  if (transfer) {
+    const expires = policy.expiry === 'next' ? isoDay_(dayNumber_(nextAnniversary_(next, policy.yearStart)) - 1) :
+      policy.expiry === 'never' ? null : nextAnniversary_(end, policy.expiry);
+    const same = outgoing.find(pool => pool.expires === expires);
+    if (same) same.amount = roundDays_(same.amount + transfer);
+    else outgoing.push({amount: transfer, expires});
+  }
+  outgoing.sort((a, b) => (a.expires || 'Z').localeCompare(b.expires || 'Z'));
+  result.carry = sumDays_(outgoing);
+  return {result, outgoing};
 }
 
 function calculate_(settings, today, through, events, holidays = []) {
   const first = dayNumber_(settings.start);
   const last = dayNumber_(through);
   const current = dayNumber_(today);
+  const policies = policyHistory_(settings);
   const taken = new Set();
-  // Honor old skip dates until the user explicitly saves the new settings.
-  const excluded = new Set((settings.country ? holidays : settings.excluded || []).map(dayNumber_));
+  const excluded = new Set(settings.excluded || []);
+  const publicDays = new Set(holidays);
   const trips = [];
-  const datesByYear = {};
-  const year = planningYear_(settings.start, today);
-  let bookedThisYear = 0;
+  const dates = [];
   let used = 0;
   let booked = 0;
 
@@ -102,14 +158,13 @@ function calculate_(settings, today, through, events, holidays = []) {
     a.start.date.localeCompare(b.start.date) || String(a.id).localeCompare(String(b.id)));
   for (const event of sorted) {
     const from = Math.max(first, dayNumber_(event.start.date));
-    // Calendar's all-day end is exclusive.
     const until = Math.min(last + 1, dayNumber_(event.end.date));
-    const trip = {event, used: 0, booked: 0, paid: 0, unpaid: 0, shared: 0, skipped: 0};
+    const trip = {event, used: 0, booked: 0, paid: 0, unpaid: 0, borrowed: 0, shared: 0, skipped: 0};
     for (let day = from; day < until; day++) {
-      const date = new Date(day * DAY_MS);
-      const weekday = date.getUTCDay();
-      if (weekday === 0 || weekday === 6) continue;
-      if (excluded.has(day)) {
+      const date = isoDay_(day);
+      const policy = policyOn_(policies, date);
+      if (!policy.workdays.includes(new Date(day * DAY_MS).getUTCDay())) continue;
+      if ((policy.country ? publicDays : excluded).has(date)) {
         trip.skipped++;
         continue;
       }
@@ -118,31 +173,50 @@ function calculate_(settings, today, through, events, holidays = []) {
         continue;
       }
       taken.add(day);
-      const eventYear = date.getUTCFullYear();
-      if (!datesByYear[eventYear]) datesByYear[eventYear] = [];
-      datesByYear[eventYear].push({date: isoDay_(day), trip});
+      dates.push({date, trip, borrow: policy.borrow});
       if (day <= current) {
         trip.used++;
         used++;
       } else {
         trip.booked++;
         booked++;
-        if (eventYear === year) bookedThisYear++;
       }
     }
     if (trip.used + trip.booked + trip.shared + trip.skipped > 0) trips.push(trip);
   }
-  const earned = earned_(settings.start, today, settings.monthlyRate);
-  const {byYear, expired} = yearBalances_(settings, today, through, datesByYear);
-  const currentYear = byYear[year];
+
+  dates.sort((a, b) => a.date.localeCompare(b.date));
+  let index = 0;
+  let adjustment = settings.opening;
+  let incoming = [];
+  let earned = 0;
+  let expired = 0;
+  let currentYear;
+  let projected = 0;
+  const focus = settings.start > today ? settings.start : today;
+  for (let start = settings.start; start <= through;) {
+    const period = periodFrom_(policies, start);
+    const begin = index;
+    while (index < dates.length && dates[index].date < period.next) index++;
+    const {result, outgoing} = settlePeriod_(policies, period, today,
+      dates.slice(begin, index), adjustment, incoming);
+    earned = roundDays_(earned + result.released);
+    expired = roundDays_(expired + result.expired + (period.end < today ? result.expiring : 0));
+    if (start <= focus && focus < period.next) currentYear = result;
+    projected = result.remaining;
+    incoming = outgoing;
+    adjustment = -result.deficit;
+    start = period.next;
+  }
+  const plan = currentYear;
   const future = settings.start > today;
-  const yearStart = year + '-01-01';
-  const earnedThisYear = earned_(settings.start > yearStart ? settings.start : yearStart, today, settings.monthlyRate);
-  const balance = future ? 0 : roundDays_(currentYear.opening + earnedThisYear - currentYear.paidUsed);
+  const balance = future ? 0 : roundDays_(plan.opening + plan.released - plan.paidUsed - plan.expired);
+  const advance = policyOn_(policies, today).borrow ? roundDays_(plan.earned - plan.released) : 0;
   return {
-    earned, earnedThisYear, used, booked, balance, expired, year, currentYear, bookedThisYear,
-    available: future ? 0 : Math.max(0, roundDays_(balance - currentYear.paidBooked)),
-    projected: byYear[Number(through.slice(0, 4))]?.remaining ?? 0,
-    trips
+    earned, earnedThisYear: plan.released, used, booked, balance, expired,
+    year: Number(plan.start.slice(0, 4)), currentYear,
+    bookedThisYear: roundDays_(plan.paidBooked + plan.unpaidBooked),
+    available: future ? 0 : Math.max(0, roundDays_(balance + advance - plan.paidBooked)),
+    projected, trips
   };
 }

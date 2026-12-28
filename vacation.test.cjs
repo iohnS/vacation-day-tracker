@@ -5,7 +5,7 @@ const vm = require('node:vm');
 const {bundle} = require('./build.cjs');
 
 const source = fs.readFileSync(__dirname + '/Code.gs', 'utf8');
-const tracker = vm.runInNewContext(source + '\n({calculate_, earned_, parseSettings_, vacationEvents_, isVacation_, saveVacationSettings, vacationHome, refreshVacation, editVacationSettings})', {});
+const tracker = vm.runInNewContext(source + '\n({defaultPolicy_, calculate_, earned_, parseSettings_, vacationEvents_, isVacation_, saveVacationSettings, vacationHome, refreshVacation, editVacationSettings})', {});
 const settings = {start: '2026-01-01', opening: 5};
 const vacation = (start, end, extra = {}) => ({
   summary: 'Vacation: Paris', id: start, start: {date: start}, end: {date: end}, ...extra
@@ -236,20 +236,23 @@ test('day counts are stable across DST and leap days', () => {
 });
 
 function form(start, opening, monthlyRate = '2', country = '') {
-  const inputs = Object.fromEntries(Object.entries({opening, monthlyRate, country})
-    .map(([key, value]) => [key, {stringInputs: {value: [value]}}]));
+  const values = {opening, monthlyRate, country, method: 'monthly', yearStart: '01-01',
+    annualDays: '24', workdays: ['1','2','3','4','5'], borrowing: 'no', carryover: 'months',
+    carryMonths: '10, 11, 12', carryLimit: '5', carryPercent: '100', expiry: 'next'};
+  const inputs = Object.fromEntries(Object.entries(values)
+    .map(([key, value]) => [key, {stringInputs: {value: [].concat(value)}}]));
   inputs.start = {dateInput: {msSinceEpoch: String(Date.parse(start + 'T00:00:00Z'))}};
   return inputs;
 }
 
-test('settings handle decimal commas, worldwide calendars and calendar dates', () => {
+test('settings handle decimal commas, Nager.Holidays calendars and calendar dates', () => {
   const parse = (...args) => tracker.parseSettings_(form(...args));
   assert.equal(parse('2026-01-01', '2,5').opening, 2.5);
-  assert.equal(parse('2026-01-01', '0', '2,5', 'SE').monthlyRate, 2.5);
-  for (const code of ['DK', 'FO', 'FI', 'GL', 'IS', 'NO', 'SE', 'AX', 'GB', 'IN', 'AU', 'JP', 'MX', 'ZA']) {
-    assert.equal(parse('2026-01-01', '0', '2', code).country, code);
+  assert.equal(parse('2026-01-01', '0', '2,5', 'SE').policies[0].monthlyRate, 2.5);
+  for (const code of ['DK', 'FO', 'FI', 'GL', 'IS', 'NO', 'SE', 'AX', 'GB', 'BR', 'AU', 'JP', 'MX', 'ZA']) {
+    assert.equal(parse('2026-01-01', '0', '2', code).policies[0].country, code);
   }
-  assert.equal(parse('2026-01-01', '0', '0', 'NONE').country, '');
+  assert.equal(parse('2026-01-01', '0', '0', 'NONE').policies[0].country, '');
   assert.throws(() => parse('2026-01-01', '0', '2', 'ZZ'), /country/);
   for (const invalid of ['', '-1', 'NaN', '1.2.3']) {
     assert.throws(() => parse('2026-01-01', '0', invalid), /monthly rate/);
@@ -375,6 +378,7 @@ test('unavailable or malformed years cannot silently charge holidays', () => {
 });
 
 test('Apps Script setup, paginated reads, refresh and invalid settings with fake services', () => {
+  const initial = JSON.parse(JSON.stringify(tracker.defaultPolicy_(settings.start)));
   let saved;
   let deleted = false;
   let unavailable = true;
@@ -410,7 +414,7 @@ test('Apps Script setup, paginated reads, refresh and invalid settings with fake
   assert.ok(saw('href="https://nagerholidays.com/api"'));
   assert.equal(calls.filter(([name]) => name === 'setSuggestionsAction').length, 1);
   assert.ok(!saw('Language'));
-  assert.ok(saw('Clear for weekends only'));
+  assert.ok(saw('Clear to skip public holidays'));
   calls.length = 0;
   app.saveVacationSettings({commonEventObject: {formInputs: form('2026-01-01', '5')}});
   assert.equal(pages, 2);
@@ -426,21 +430,21 @@ test('Apps Script setup, paginated reads, refresh and invalid settings with fake
   }
   assert.ok(saw('A &amp; B'));
   assert.ok(saw('Paid 2 days · Unpaid 0 days'));
-  assert.deepEqual(JSON.parse(saved), {...settings, monthlyRate: 2, country: ''});
+  assert.deepEqual(JSON.parse(saved), {...settings, policies: [initial]});
   deleted = true;
   app.refreshVacation();
   assert.ok(saw('9 days left to book'));
   app.editVacationSettings();
   app.saveVacationSettings({commonEventObject: {formInputs: form('bad', '5')}});
   assert.ok(saw('valid date'));
-  assert.deepEqual(JSON.parse(saved), {...settings, monthlyRate: 2, country: ''});
+  assert.deepEqual(JSON.parse(saved), {...settings, policies: [initial]});
   deleted = false;
   saved = JSON.stringify({...settings, excluded: ['2026-03-05']});
   app.editVacationSettings();
   assert.ok(saw('manually skipped dates'));
   calls.length = 0;
   app.saveVacationSettings({commonEventObject: {formInputs: form('2026-01-01', '5', '2.5', 'SE')}});
-  assert.deepEqual(JSON.parse(saved), {...settings, monthlyRate: 2.5, country: 'SE'});
+  assert.deepEqual(JSON.parse(saved), {...settings, policies: [{...initial, monthlyRate: 2.5, country: 'SE'}]});
   assert.ok(saw('Could not load holidays for Sweden'));
   assert.ok(!saw('left to book'));
   unavailable = false;
@@ -484,7 +488,7 @@ test('old language preferences keep bookings, English UI and editable keywords',
   let saved = JSON.stringify({...settings, country: 'FI', monthlyRate: 2.5, language:'sv'});
   const swedish = vacation('2026-03-02', '2026-03-04', {summary: 'Semester: Vacation in Paris'});
   const english = vacation('2026-03-05', '2026-03-06', {summary: '[Vacation] Oslo'});
-  const other = vacation('2026-03-10', '2026-03-11', {summary: 'Loma: Turku'});
+  const other = vacation('2026-03-10', '2026-03-11', {summary: 'Ferie: Turku'});
   const builder = new Proxy({}, {get: (_, name) => (...args) => {
     calls.push([name, ...args]);
     return builder;
@@ -510,7 +514,7 @@ test('old language preferences keep bookings, English UI and editable keywords',
   const sees = text => calls.some(([,v]) => typeof v === 'string' && v.includes(text));
   app.editVacationSettings();
   assert.ok(sees('Holiday calendar'));
-  const keywords = calls.find(([name, value]) => name === 'setValue' && value.includes('Semesterdag'))[1];
+  const keywords = calls.find(([name, value]) => name === 'setValue' && value.includes('Semester'))[1];
   assert.ok(sees('Finland [FI]'));
   assert.ok(!sees('Language'));
   calls.length = 0;
@@ -527,7 +531,7 @@ test('old language preferences keep bookings, English UI and editable keywords',
   assert.ok(sees('Paid 1 day'));
   assert.ok(sees('1 skipped'));
   assert.ok(sees('[Vacation] Oslo'));
-  assert.ok(sees('Loma: Turku'));
+  assert.ok(sees('Ferie: Turku'));
   assert.ok(!sees('PTO: Berlin'));
   assert.equal(calls.filter(([,v]) => typeof v === 'string' && v.includes('Semester: Vacation in Paris')).length, 1);
   calls.length = 0;
@@ -545,7 +549,7 @@ test('old language preferences keep bookings, English UI and editable keywords',
   assert.ok(!sees('Language'));
 });
 
-test('worldwide holidays can be selected by country name, code or suggestion', () => {
+test('the picker matches the Nager.Holidays catalog by name, code or suggestion', () => {
   const calls = [];
   const builder = new Proxy({}, {get: (_, name) => (...args) => {
     if (name === 'addSuggestions') calls.push([...args[0]]);
@@ -554,7 +558,7 @@ test('worldwide holidays can be selected by country name, code or suggestion', (
   const app = vm.runInNewContext(source +
     '\n({countryCode_,countryLabel_,suggestHolidayCountries,COUNTRY_CODES,COUNTRIES})',
     {CardService:builder});
-  assert.equal(app.COUNTRY_CODES.length, 250);
+  assert.deepEqual([...app.COUNTRY_CODES], require('./config/nager.json').slice().sort());
   for (const code of app.COUNTRY_CODES) {
     assert.equal(app.countryCode_(app.countryLabel_(code)), code);
     assert.equal(app.countryCode_(app.COUNTRIES[code]), code);
@@ -568,42 +572,81 @@ test('worldwide holidays can be selected by country name, code or suggestion', (
   assert.ok(suggest('zimbabwe')[0].endsWith('[ZW]'));
   assert.ok(suggest('aland')[0].endsWith('[AX]'));
   assert.ok(suggest('UK')[0].endsWith('[GB]'));
-  assert.ok(suggest('BV')[0].includes('Weekends only'));
+  assert.deepEqual(suggest('BV'), []);
+  assert.equal(app.countryCode_('No public holidays'), '');
+  for (const value of ['IN', 'India', 'BV', 'AE', 'UAE', 'Unavailable calendar [IN]']) {
+    assert.equal(app.countryCode_(value), undefined);
+    assert.throws(() => tracker.parseSettings_(form('2026-01-01', '0', '2', value)), /Nager.Holidays/);
+  }
   assert.equal(app.countryCode_('Sweden [JP]'), undefined);
   assert.equal(app.countryCode_('Weekends only'), '');
-  assert.equal(tracker.parseSettings_(form('2026-01-01','0','2','Japan')).country, 'JP');
+  assert.equal(tracker.parseSettings_(form('2026-01-01','0','2','Japan')).policies[0].country, 'JP');
 });
 
-test('supplemental public holidays are valid dates and skip only eligible weekdays without HTTP calls', () => {
-  const data = require('./config/holidays.json');
-  assert.equal(Object.keys(data.dates).length, 45);
-  const api = holidayApi(() => assert.fail('Unexpected network request'));
-  for (const [country, rows] of Object.entries(data.dates)) {
-    assert.equal(rows.length, data.last - data.first + 1);
-    rows.forEach((value, i) => {
-      assert.match(value, /^(?:\d{4})*$/);
-      for (const token of value.match(/\d{4}/g) || []) {
-        const iso = (data.first + i) + '-' + token.slice(0, 2) + '-' + token.slice(2);
-        assert.equal(new Date(iso).toISOString().slice(0, 10), iso, country);
-      }
-    });
+test('every selectable calendar fetches its holiday dates from Nager.Holidays', () => {
+  const requests = [];
+  const api = holidayApi(batch => batch.map(({url}) => {
+    requests.push(url);
+    const countryCode = url.split('/').at(-2);
+    return response([holiday('2026-01-01', {countryCode})]);
+  }));
+  const events = [vacation('2026-01-01', '2026-01-02')];
+  const codes = require('./config/nager.json');
+  for (const country of codes) {
+    const dates = api.holidaysForTrips_({...settings, country}, '2026-12-31', events);
+    assert.deepEqual([...dates], ['2026-01-01']);
   }
-  const opts = {...settings, country:'IN'};
-  const trips = [vacation('2026-01-23', '2026-01-28'), vacation('2026-08-14','2026-08-18')];
-  const dates = api.holidaysForTrips_(opts,'2027-12-31',trips);
-  assert.ok(dates.includes('2026-01-26') && dates.includes('2026-08-15'));
-  const result = api.calculate_(opts, '2026-12-31', '2027-12-31', trips, dates);
-  assert.equal(result.used, 4);
-  assert.equal(result.trips[0].skipped, 1);
-  assert.equal(result.trips[1].skipped, 0);
-  assert.throws(() => api.holidaysForTrips_(opts,'2042-12-31',[vacation('2041-01-01','2041-01-04')]),
-    err => err.missingYear === 2041);
-  assert.equal(api.holidaysForTrips_({...opts,country:'BV'},'2027-12-31',trips).length, 0);
+  assert.throws(() => api.holidaysForTrips_({...settings, country: 'IN'}, '2026-12-31', events), /Nager.Holidays/);
+  assert.deepEqual(requests, codes.map(code => 'https://nagerholidays.com/api/v4/Holidays/' + code + '/2026'));
+});
+
+test('unsupported saved calendars require an explicit choice on each affected policy', () => {
+  const labels = [];
+  const builder = new Proxy({}, {get: () => value => {
+    if (typeof value === 'string') labels.push(value);
+    return builder;
+  }});
+  const change = '2026-07-01';
+  const original = JSON.stringify({...settings, policies: [
+    {...tracker.defaultPolicy_(settings.start), country: 'IN'},
+    {...tracker.defaultPolicy_(change), country: 'AE'}
+  ]});
+  let saved = original;
+  let reads = 0;
+  const app = vm.runInNewContext(source + '\n({vacationHome, editVacationSettings, saveVacationSettings, saveVacationPolicy})', {
+    CardService: builder, Utilities: {formatDate: () => '2026-03-01'},
+    PropertiesService: {getUserProperties: () => ({
+      getProperty: () => saved, setProperty: (_, json) => { saved = json; }
+    })},
+    Calendar: {Events: {list: (_, opts) => {
+      if (opts.fields === 'timeZone') return {timeZone: 'Europe/Stockholm'};
+      reads++;
+      return {};
+    }}}
+  });
+  const sees = label => labels.some(text => text.includes(label));
+  app.vacationHome();
+  assert.ok(sees('does not cover IN') && sees('does not cover AE'));
+  assert.ok(!sees('left to book'));
+  app.editVacationSettings();
+  assert.ok(sees('Unavailable calendar [IN]'));
+  assert.equal(saved, original);
+  labels.length = 0;
+  app.saveVacationSettings({commonEventObject: {formInputs: form(settings.start, '5', '2', 'SE')}});
+  assert.ok(sees('does not cover AE') && !sees('does not cover IN'));
+  assert.equal(reads, 0);
+  app.saveVacationPolicy({commonEventObject: {
+    parameters: {date: change, action: 'edit'}, formInputs: form(settings.start, '5', '2', '')
+  }});
+  assert.deepEqual(JSON.parse(saved).policies.map(p => p.country), ['SE', '']);
+  app.vacationHome();
+  assert.ok(sees('left to book'));
+  assert.equal(reads, 1);
 });
 
 test('setup preview responds to changes in rate and country', () => {
   const guide = fs.readFileSync(__dirname + '/Setup.html', 'utf8');
-  const fields = {opening: {value: '10'}, included: {}, rate: {value: '2'}, sweden: {checked: true},
+  const fields = {julyRate: {value: ''}, opening: {value: '10'}, included: {}, rate: {value: '2'}, sweden: {checked: true},
     book: {checked: true}, remaining: {}, earned: {},
     january: {dataset: {}}, april: {dataset: {}}, december: {dataset: {}},
     extra: {value: '0'}, periodEarned: {}, expiring: {}, expiryRow: {dataset: {}}};
@@ -617,6 +660,12 @@ test('setup preview responds to changes in rate and country', () => {
   assert.equal(fields.periodEarned.textContent, '+24');
   assert.equal(fields.expiring.textContent, 17);
   assert.equal(fields.expiryRow.dataset.warning, 'true');
+  fields.julyRate.value = '3';
+  fields.julyRate.oninput();
+  assert.equal(fields.periodEarned.textContent, '+30');
+  assert.equal(fields.earned.textContent, '+4');
+  assert.equal(fields.remaining.textContent, '3 days');
+  fields.julyRate.value = '';
   fields.rate.value = '2.5';
   fields.rate.oninput();
   assert.equal(fields.periodEarned.textContent, '+30');

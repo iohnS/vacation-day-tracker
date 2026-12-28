@@ -23,34 +23,32 @@ function button_(title, fn, params) {
 function settingsCard_(settings, today) {
   const initial = settings || {start: today.slice(0, 4) + '-01-01', opening: 0};
   const t = TEXT;
-  const input = (key, title, value) => CardService.newTextInput()
-    .setFieldName(key).setTitle(title).setValue(String(value));
-  const unsupported = initial.country && !COUNTRY_CODES.includes(initial.country);
-  const section = CardService.newCardSection()
-    .addWidget(countryInput_(initial.country))
-    .addWidget(paragraph_(t.source + ' · <a href="https://nagerholidays.com/api">Nager.Holidays API</a> · Python Holidays'))
-    .addWidget(CardService.newDatePicker().setFieldName('start').setTitle(t.start)
-      .setValueInMsSinceEpoch(dayNumber_(initial.start) * DAY_MS))
+  const first = policyHistory_(initial)[0];
+  const card = CardService.newCardBuilder()
+    .setHeader(CardService.newCardHeader().setTitle(settings ? t.settings : t.setup));
+  if (settings) {
+    const current = policyOn_(policyHistory_(settings), today);
+    card.addSection(CardService.newCardSection()
+      .setHeader('Policy from ' + dateLabel_(current.effectiveFrom))
+      .addWidget(paragraph_(policySummary_(current)))
+      .addWidget(button_('Policy history & changes', 'showVacationPolicies'))
+      .addWidget(paragraph_('Use policy history to change the rules from a specific date. ' +
+        'The fields below correct the initial policy. Keywords apply to all dates.')));
+  }
+  const section = CardService.newCardSection().setHeader('Initial settings')
+    .addWidget(datePicker_('start', t.start, initial.start))
     .addWidget(paragraph_(t.startHelp))
-    .addWidget(input('opening', t.opening, initial.opening))
-    .addWidget(input('monthlyRate', t.rate, initial.monthlyRate ?? DEFAULT_MONTHLY_RATE)
-      .setHint('2 / 2.5'))
-    .addWidget(paragraph_(t.rules))
-    .addWidget(CardService.newTextInput().setFieldName('keywords').setTitle(t.keywordsLabel)
-      .setMultiline(true).setValue(keywords_(initial).join(', ')))
+    .addWidget(input_('opening', t.opening, initial.opening))
+    .addWidget(input_('keywords', t.keywordsLabel, keywords_(initial).join(', ')).setMultiline(true))
     .addWidget(paragraph_(t.keywordsHelp))
     .addWidget(paragraph_(titleHelp_(initial)));
-  if (unsupported) section.addWidget(paragraph_(t.badCountry));
-  if (initial.excluded?.length) {
-    section.addWidget(paragraph_('<b>' + t.legacy + '</b>'));
-  }
+  if (initial.excluded?.length) section.addWidget(paragraph_('<b>' + t.legacy + '</b>'));
+  card.addSection(section);
+  policyFields_(card, first);
   const actions = CardService.newButtonSet()
     .addButton(button_(t.save, 'saveVacationSettings').setTextButtonStyle(CardService.TextButtonStyle.FILLED));
-  if (settings && !unsupported) actions.addButton(button_(t.cancel, 'refreshVacation'));
-  section.addWidget(actions);
-  return CardService.newCardBuilder()
-    .setHeader(CardService.newCardHeader().setTitle(settings ? t.settings : t.setup))
-    .addSection(section).build();
+  if (settings) actions.addButton(button_(t.cancel, 'refreshVacation'));
+  return card.addSection(CardService.newCardSection().addWidget(actions)).build();
 }
 
 function tripWidget_(trip) {
@@ -63,6 +61,7 @@ function tripWidget_(trip) {
   for (const key of ['used', 'booked', 'shared', 'skipped']) {
     if (trip[key]) details.push(format_(t[key], trip[key]));
   }
+  if (trip.borrowed) details.push(days_(trip.borrowed) + ' borrowed');
   const unpaid = format_(t.unpaid, days_(trip.unpaid));
   const coverage = format_(t.paid, days_(trip.paid)) + ' · ' +
     (trip.unpaid > 0 ? '<font color="#D93025"><b>' + unpaid + '</b></font>' : unpaid);
@@ -78,37 +77,41 @@ function tripWidget_(trip) {
 }
 
 function dashboard_(settings, today, pageIndex) {
-  if (settings.country && !COUNTRY_CODES.includes(settings.country)) return settingsCard_(settings, today);
+  const policies = policyHistory_(settings);
+  if (policies.some(unavailableCalendar_)) {
+    return policyHistoryCard_(settings, today);
+  }
   const t = TEXT;
-  const through = (planningYear_(settings.start, today) + 1) + '-12-31';
+  const period = planningPeriod_(policies, today);
+  const through = periodFrom_(policies, period.next).end;
   const events = vacationEvents_(settings, through);
   let holidays;
   try {
     holidays = holidaysForTrips_(settings, through, events);
   } catch (error) {
     console.warn('Holiday lookup failed: ' + error.message);
-    const buttons = CardService.newButtonSet();
-    if (!error.missingYear) buttons.addButton(button_(t.retry, 'refreshVacation'));
-    const country = escape_(COUNTRIES[settings.country]);
-    const message = error.missingYear
-      ? format_(t.missingYear, country, error.missingYear)
-      : format_(t.holidayError, country);
+    const buttons = CardService.newButtonSet().addButton(button_(t.retry, 'refreshVacation'));
+    const country = escape_(COUNTRIES[error.country]);
+    const message = format_(t.holidayError, country);
     return CardService.newCardBuilder().addSection(CardService.newCardSection()
       .addWidget(paragraph_(message))
       .addWidget(buttons.addButton(button_(t.settings, 'editVacationSettings')))).build();
   }
   const report = calculate_(settings, today, through, events, holidays);
   const future = settings.start > today;
+  const plan = report.currentYear;
+  const calendarYear = period.policy.yearStart === '01-01' &&
+    (plan.start === settings.start || plan.start.endsWith('-01-01'));
+  const label = calendarYear ? report.year : dateLabel_(plan.start) + ' – ' + dateLabel_(plan.end);
   const header = CardService.newCardHeader()
     .setTitle(future ? t.notStarted : format_(t.left, days_(report.available)))
-    .setSubtitle(future ? t.notYet : format_(t.available, report.year));
-  const plan = report.currentYear;
-  const firstYear = report.year === Number(settings.start.slice(0, 4));
-  const incoming = firstYear ? t.initial : format_(t.incoming, report.year - 1);
-  const deadline = format_(t.deadline, dateLabel_(report.year + '-12-31')) + ' · ' + days_(plan.expiring);
-  const expiry = plan.expiring > 0
-    ? '<font color="#D93025"><b>' + deadline + '</b></font>'
-    : deadline;
+    .setSubtitle(future ? t.notYet : format_(t.available, label));
+  const incoming = plan.start === settings.start ? t.initial :
+    calendarYear ? format_(t.incoming, report.year - 1) : 'Starting days from last period';
+  const expiry = plan.deadlines.map(({date, amount}) => {
+    const deadline = format_(t.deadline, dateLabel_(date)) + ' · ' + days_(amount);
+    return amount > 0 ? '<font color="#D93025"><b>' + deadline + '</b></font>' : deadline;
+  }).join('<br>');
   const summary = CardService.newCardSection()
     .addWidget(paragraph_('<b>' + t.balance + '  ' + days_(report.balance) + '</b><br>' +
       t.earned + '  <b>' + days_(report.earnedThisYear) + '</b><br>' +
@@ -116,9 +119,11 @@ function dashboard_(settings, today, pageIndex) {
       t.paidBooked + '  <b>' + days_(plan.paidBooked) + '</b>' +
       (plan.unpaidUsed ? '<br>' + t.unpaidUsed + '  <b>' + days_(plan.unpaidUsed) + '</b>' : '') +
       (plan.unpaidBooked ? '<br>' + t.unpaidBooked + '  <b>' + days_(plan.unpaidBooked) + '</b>' : '')))
-    .addWidget(paragraph_('<b>' + format_(t.forecast, report.year) + '</b><br>' +
+    .addWidget(paragraph_('<b>' + (calendarYear ? format_(t.forecast, label) : 'Forecast · ' + label) + '</b><br>' +
       incoming + '  <b>' + days_(plan.opening) + '</b><br>' +
-      format_(t.annual, report.year) + '  <b>+' + days_(plan.earned) + '</b><br>' +
+      (calendarYear ? format_(t.annual, label) : 'Total earned in this period') + '  <b>+' + days_(plan.earned) + '</b><br>' +
+      (plan.expired ? 'Expired in this period  <b>' + days_(plan.expired) + '</b><br>' : '') +
+      (plan.forfeited ? '<font color="#D93025">Expires before release · ' + days_(plan.forfeited) + '</font><br>' : '') +
       expiry))
     .addWidget(CardService.newButtonSet()
       .addButton(button_(t.refresh, 'refreshVacation').setTextButtonStyle(CardService.TextButtonStyle.FILLED))
@@ -168,16 +173,19 @@ function editVacationSettings() {
   return update_(settingsCard_(readSettings_(), calendarToday_()));
 }
 
+function notifyError_(error) {
+  return CardService.newActionResponseBuilder()
+    .setNotification(CardService.newNotification().setText(error.message)).build();
+}
+
 function saveVacationSettings(e) {
   const today = calendarToday_();
-  let settings;
   try {
-    settings = parseSettings_(e.commonEventObject.formInputs);
+    const settings = parseSettings_(e.commonEventObject.formInputs, readSettings_());
+    const card = dashboard_(settings, today, 0);
+    storeSettings_(settings);
+    return update_(card);
   } catch (error) {
-    return CardService.newActionResponseBuilder()
-      .setNotification(CardService.newNotification().setText(error.message)).build();
+    return notifyError_(error);
   }
-  const card = dashboard_(settings, today, 0);
-  PropertiesService.getUserProperties().setProperty(SETTINGS_KEY, JSON.stringify(settings));
-  return update_(card);
 }

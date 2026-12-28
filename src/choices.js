@@ -4,27 +4,29 @@ function searchKey_(value) {
 }
 
 function countryLabel_(code) {
-  if (!code) return TEXT.weekends;
-  const dates = SUPPLEMENTAL.dates[code];
-  const note = dates && !dates.some(Boolean) ? ' · ' + TEXT.weekends : '';
-  return COUNTRIES[code] + note + ' [' + code + ']';
+  if (!code) return TEXT.noHolidays;
+  return (COUNTRIES[code] || 'Unavailable calendar') + ' [' + code + ']';
 }
 
-const COUNTRY_ALIASES = {UK:'GB', USA:'US', UAE:'AE'};
+function unavailableCalendar_(policy) {
+  return Boolean(policy.country && !COUNTRY_CODES.includes(policy.country));
+}
+
+const COUNTRY_ALIASES = {UK:'GB', USA:'US'};
 
 function countryCode_(value) {
   const key = searchKey_(value);
-  if (!key || key === 'none' || key === searchKey_(TEXT.weekends)) return '';
+  if (!key || key === 'none' || key === 'weekends only' || key === searchKey_(TEXT.noHolidays)) return '';
   const code = key.toUpperCase();
   if (COUNTRY_CODES.includes(code)) return code;
-  if (COUNTRY_ALIASES[code]) return COUNTRY_ALIASES[code];
+  if (COUNTRY_CODES.includes(COUNTRY_ALIASES[code])) return COUNTRY_ALIASES[code];
   return COUNTRY_CODES.find(c => searchKey_(COUNTRIES[c]) === key || searchKey_(countryLabel_(c)) === key);
 }
 
 function countryInput_(code) {
   return CardService.newTextInput().setFieldName('country').setTitle(TEXT.country)
-    .setHint('Search by name or code. Clear for weekends only.')
-    .setValue(code && COUNTRY_CODES.includes(code) ? countryLabel_(code) : '')
+    .setHint('Search by name or code. Clear to skip public holidays.')
+    .setValue(code ? countryLabel_(code) : '')
     .setSuggestionsAction(CardService.newAction().setFunctionName('suggestHolidayCountries'));
 }
 
