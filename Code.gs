@@ -5,17 +5,7 @@ const DEFAULT_KEYWORDS = [
   "Annual leave",
   "Holiday",
   "Semester",
-  "Semesterdag",
-  "Ferie",
-  "Loma",
-  "Vuosiloma",
-  "Orlof",
-  "Frí",
-  "Sumarfrí",
-  "Frítíð",
-  "Feria",
-  "Sulinngiffeqarneq",
-  "Sulinngiffik"
+  "Ferie"
 ];
 
 function days_(n) {
