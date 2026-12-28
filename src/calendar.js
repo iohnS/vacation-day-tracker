@@ -1,6 +1,6 @@
 const HOLIDAY_URL = 'https://nagerholidays.com/api/v4/Holidays/';
 
-const COUNTRY_CODES = Object.keys(TEXT.en.countries);
+const COUNTRY_CODES = Object.keys(COUNTRIES);
 
 function calendarToday_() {
   const result = Calendar.Events.list('primary', {maxResults: 1, fields: 'timeZone'});
@@ -63,6 +63,24 @@ function holidaysForTrips_(settings, through, events) {
     }
   }
   if (!years.size) return [];
+  const calendar = SUPPLEMENTAL.dates[country];
+  if (calendar) {
+    // Territories with no published calendar are explicitly labelled weekends only.
+    if (!calendar.some(Boolean)) return [];
+    const dates = [];
+    for (const year of years) {
+      const packed = calendar[year - SUPPLEMENTAL.first];
+      if (!packed) {
+        const error = new Error('No bundled holiday dates for ' + country + ' in ' + year);
+        error.missingYear = year;
+        throw error;
+      }
+      for (let i = 0; i < packed.length; i += 4) {
+        dates.push(year + '-' + packed.slice(i, i + 2) + '-' + packed.slice(i + 2, i + 4));
+      }
+    }
+    return dates;
+  }
   const cache = CacheService.getScriptCache();
   const key = year => 'holidays:v4:' + country + ':' + year;
   const dates = [];

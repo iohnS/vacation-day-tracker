@@ -1,21 +1,7 @@
 {
-  "name": "English",
-  "day": "day",
-  "days": "days",
-  "automatic": "Automatic",
   "keywordsLabel": "Vacation keywords",
-  "keywordsHelp": "Separate titles with commas or new lines. Clear to restore all default keywords.",
+  "keywordsHelp": "Separate keywords with commas or new lines. Clear the field and save to restore the full list.",
   "keywordsError": "The keyword list is too long.",
-  "countries": {
-    "DK": "Denmark",
-    "FO": "Faroe Islands",
-    "FI": "Finland",
-    "GL": "Greenland",
-    "IS": "Iceland",
-    "NO": "Norway",
-    "SE": "Sweden",
-    "AX": "Åland Islands"
-  },
   "months": [
     "Jan",
     "Feb",
@@ -30,7 +16,6 @@
     "Nov",
     "Dec"
   ],
-  "language": "Language",
   "country": "Holiday calendar",
   "weekends": "Weekends only",
   "settings": "Settings",
@@ -51,9 +36,10 @@
   "badDate": "Select a valid date from the calendar.",
   "badOpening": "Enter the opening balance as a number.",
   "badRate": "Enter a monthly rate of zero or more.",
-  "badCountry": "Choose a Nordic country or region.",
+  "badCountry": "Choose a country or territory from the suggestions.",
   "legacy": "Saving replaces your manually skipped dates.",
   "holidayError": "Could not load holidays for {0}. Try again or change the holiday calendar.",
+  "missingYear": "The holiday calendar for {0} has no data for {1}. Check your start date or clear the holiday calendar to count weekdays only.",
   "left": "{0} left to book",
   "notStarted": "Tracking has not started",
   "notYet": "No vacation days available yet",

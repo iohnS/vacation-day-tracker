@@ -1,5 +1,6 @@
 function normalizeKeyword_(word) {
-  return word.trim().normalize('NFC').replace(/\s+/g, ' ').toLowerCase();
+  return word.trim().normalize('NFC').replace(/\s+/g, ' ').toLowerCase()
+    .replace(/i\u0307/g, 'i').replace(/ς/g, 'σ');
 }
 
 function uniqueKeywords_(words) {
@@ -13,8 +14,6 @@ function uniqueKeywords_(words) {
   }
   return result;
 }
-
-const DEFAULT_KEYWORDS = uniqueKeywords_(Object.values(KEYWORDS_BY_LANGUAGE).flat());
 
 function keywords_(settings) {
   return settings.keywords?.length ? settings.keywords : DEFAULT_KEYWORDS;
@@ -32,5 +31,5 @@ function isVacation_(event, words = DEFAULT_KEYWORDS.map(normalizeKeyword_)) {
   const title = normalizeKeyword_(event.summary || '');
   // User keywords are literal, including punctuation such as PTO+ or Time-off.
   return words.some(word => title === word || title.startsWith('[' + word + ']') ||
-    (title.startsWith(word) && /^\s*[:–—-]/.test(title.slice(word.length))));
+    (title.startsWith(word) && /^\s*[:：–—-]/.test(title.slice(word.length))));
 }

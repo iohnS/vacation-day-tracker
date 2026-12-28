@@ -1,34 +1,7 @@
-{
-  "en": [
-    "Vacation",
-    "Annual leave",
-    "Holiday"
-  ],
-  "sv": [
-    "Semester",
-    "Semesterdag"
-  ],
-  "da": [
-    "Ferie"
-  ],
-  "nb": [
-    "Ferie"
-  ],
-  "fi": [
-    "Loma",
-    "Vuosiloma"
-  ],
-  "is": [
-    "Orlof",
-    "Frí",
-    "Sumarfrí"
-  ],
-  "fo": [
-    "Frítíð",
-    "Feria"
-  ],
-  "kl": [
-    "Sulinngiffeqarneq",
-    "Sulinngiffik"
-  ]
-}
+[
+  "Vacation",
+  "Annual leave",
+  "Holiday",
+  "Semester",
+  "Ferie"
+]
