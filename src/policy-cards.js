@@ -16,38 +16,94 @@ function datePicker_(key, title, date) {
     .setValueInMsSinceEpoch(dayNumber_(date) * DAY_MS);
 }
 
-function policyFields_(card, p) {
+function policyFields_(card, p, context, policyDraft) {
+  const customExpiry = !['next', 'never'].includes(p.expiry);
+  const draft = policyDraft || {
+    method: p.method, monthlyRate: p.monthlyRate, annualDays: p.annualDays,
+    borrowing: p.borrow ? 'yes' : 'no', yearStart: p.yearStart,
+    carryover: p.carryover, carryMonths: p.carryMonths.join(', '),
+    carryLimit: p.carryLimit, carryPercent: p.carryPercent,
+    expiry: customExpiry ? 'custom' : p.expiry, expiryDate: customExpiry ? p.expiry : ''
+  };
+  const action = CardService.newAction().setFunctionName('refreshVacationPolicyFields')
+    .setPersistValues(true).setParameters({...context, policyDraft: JSON.stringify(draft)});
+  card.addSection(allowanceSection_(action, draft));
   const workdays = CardService.newSelectionInput().setType(CardService.SelectionInputType.CHECK_BOX)
     .setFieldName('workdays').setTitle('Working days');
   for (const day of [1, 2, 3, 4, 5, 6, 0]) {
     workdays.addItem(WEEKDAYS[day], String(day), p.workdays.includes(day));
   }
-  card.addSection(CardService.newCardSection().setHeader('Vacation allowance')
-    .addWidget(dropdown_('method', 'How days are earned', {
-      monthly: 'Monthly accrual', annual: 'Annual allowance up front'
-    }, p.method))
-    .addWidget(input_('monthlyRate', TEXT.rate, p.monthlyRate).setHint('Monthly plans only'))
-    .addWidget(input_('annualDays', 'Vacation days per year', p.annualDays).setHint('Annual plans only'))
-    .addWidget(paragraph_(TEXT.rules))
-    .addWidget(input_('yearStart', 'Vacation year starts (MM-DD)', p.yearStart))
-    .addWidget(dropdown_('borrowing', 'Borrow future days', {
-      no: 'No, use earned days only', yes: 'Yes, within this vacation year'
-    }, p.borrow ? 'yes' : 'no')));
   card.addSection(CardService.newCardSection().setHeader('Work schedule')
     .addWidget(workdays)
     .addWidget(countryInput_(p.country))
     .addWidget(paragraph_(TEXT.source + ' · <a href="https://nagerholidays.com/api">Nager.Holidays API</a>')));
-  card.addSection(CardService.newCardSection().setHeader('Carryover')
-    .addWidget(dropdown_('carryover', 'Transfer unused days', {
-      months: 'Selected earning months', none: 'No carryover', all: 'All unused days',
-      limit: 'Up to a fixed limit', percent: 'Percentage of unused days'
-    }, p.carryover))
-    .addWidget(input_('carryMonths', 'Earning months (1–12)', p.carryMonths.join(', '))
-      .setHint('Selected months only. Annual plans use the grant month.'))
-    .addWidget(input_('carryLimit', 'Fixed limit in days', p.carryLimit))
-    .addWidget(input_('carryPercent', 'Percentage (0–100)', p.carryPercent))
-    .addWidget(input_('expiry', 'Last day to use transferred days', p.expiry)
-      .setHint('next = end of next period, never = no expiry, or MM-DD')));
+  card.addSection(carryoverSection_(action, draft));
+}
+
+function allowanceSection_(action, draft) {
+  const menu = dropdown_('method', 'How days are earned', {
+    monthly: 'Monthly accrual', annual: 'Annual allowance up front'
+  }, draft.method).setOnChangeAction(action);
+  const section = CardService.newCardSection().setHeader('Vacation allowance').addWidget(menu);
+  if (draft.method === 'monthly') {
+    section.addWidget(input_('monthlyRate', TEXT.rate, draft.monthlyRate))
+      .addWidget(paragraph_(TEXT.monthlyRules))
+      .addWidget(dropdown_('borrowing', 'Borrow future days', {
+        no: 'No, use earned days only', yes: 'Yes, within this vacation year'
+      }, draft.borrowing));
+  } else {
+    section.addWidget(input_('annualDays', 'Vacation days per year', draft.annualDays))
+      .addWidget(paragraph_(TEXT.annualRules));
+  }
+  return section.addWidget(input_('yearStart', 'Vacation year starts (MM-DD)', draft.yearStart));
+}
+
+function carryoverSection_(action, draft) {
+  const menu = dropdown_('carryover', 'Transfer unused days', {
+    months: 'Selected earning months', none: 'No carryover', all: 'All unused days',
+    limit: 'Up to a fixed limit', percent: 'Percentage of unused days'
+  }, draft.carryover).setOnChangeAction(action);
+  const section = CardService.newCardSection().setHeader('Carryover').addWidget(menu);
+  if (draft.carryover === 'months') {
+    section.addWidget(input_('carryMonths', 'Earning months (1–12)', draft.carryMonths)
+      .setHint(draft.method === 'annual' ? 'Annual plans use the grant month.' : 'Separate months with commas.'));
+  } else if (draft.carryover === 'limit') {
+    section.addWidget(input_('carryLimit', 'Fixed limit in days', draft.carryLimit));
+  } else if (draft.carryover === 'percent') {
+    section.addWidget(input_('carryPercent', 'Percentage (0–100)', draft.carryPercent));
+  }
+  if (draft.carryover !== 'none') {
+    section.addWidget(CardService.newSelectionInput().setType(CardService.SelectionInputType.RADIO_BUTTON)
+      .setFieldName('expiry').setTitle('Last day to use transferred days')
+      .addItem('End of next vacation year', 'next', draft.expiry === 'next')
+      .addItem('No expiry', 'never', draft.expiry === 'never')
+      .addItem('Custom date', 'custom', draft.expiry === 'custom')
+      .setOnChangeAction(action));
+    if (draft.expiry === 'custom') {
+      section.addWidget(input_('expiryDate', 'Last usable date (MM-DD)', draft.expiryDate)
+        .setHint('For example, 03-31 for March 31 after the transfer.'));
+    }
+  }
+  return section;
+}
+
+function refreshVacationPolicyFields(e) {
+  try {
+    const {parameters, formInputs} = e.commonEventObject;
+    // CardService retains visible inputs. Carry hidden drafts across switches
+    // in the action only, without saving or validating the unfinished form.
+    const draft = JSON.parse(parameters.policyDraft);
+    for (const key of Object.keys(draft)) {
+      if (formInputs[key]) draft[key] = field_(formInputs, key);
+    }
+    const settings = readSettings_();
+    if (parameters.action === 'settings') {
+      return update_(settingsCard_(settings, parameters.today, draft));
+    }
+    return policyEditor_(settings, parameters.date, parameters.action, draft);
+  } catch (error) {
+    return notifyError_(error);
+  }
 }
 
 function policySummary_(p) {
@@ -104,7 +160,7 @@ function showVacationPolicies() {
   return update_(policyHistoryCard_(readSettings_(), calendarToday_()));
 }
 
-function policyEditor_(settings, date, action) {
+function policyEditor_(settings, date, action, policyDraft) {
   const policies = policyHistory_(settings);
   const policy = policyOn_(policies, date);
   const adding = action === 'add';
@@ -120,7 +176,7 @@ function policyEditor_(settings, date, action) {
     'This policy applies from the selected date until the next policy. ' +
     'Change monthly rates on the first of a month or vacation year. ' +
     'Change allowance type, annual days, reset or carryover at the existing vacation year reset.')));
-  policyFields_(card, policy);
+  policyFields_(card, policy, {date, action}, policyDraft);
   return update_(card.addSection(CardService.newCardSection().addWidget(CardService.newButtonSet()
     .addButton(button_(TEXT.save, 'saveVacationPolicy', {date, action}))
     .addButton(button_(TEXT.cancel, 'showVacationPolicies')))).build());

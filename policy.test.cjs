@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const source = fs.readFileSync(__dirname + '/Code.gs', 'utf8');
 const load = (services = {}) => vm.runInNewContext(source + `
   ({defaultPolicy_, calculate_, parseSettings_, changePolicy_, holidaysForTrips_,
-    planningPeriod_, validateTimeline_, editVacationSettings, showVacationPolicies,
+    planningPeriod_, validateTimeline_, editVacationSettings, showVacationPolicies, refreshVacationPolicyFields,
     addVacationPolicy, editVacationPolicy, saveVacationPolicy, saveVacationSettings,
     confirmVacationPolicyRemoval, refreshVacation, storeSettings_})`, services);
 const api = load();
@@ -158,8 +158,9 @@ test('history validation covers neighbors, date rules and malformed policy input
   assert.throws(() => change(start, {}), /new date/);
   assert.throws(() => change('2026-03-02', {monthlyRate: 3}), /first of a month/);
   assert.throws(() => change('2026-05-01', {method: 'annual'}), /boundary/);
-  for (const invalid of [{yearStart: '02-29'}, {expiry: '04-31'}, {carryMonths: [13]},
-    {workdays: []}, {carryPercent: 101}, {annualDays: -1}, {carryLimit: -1}]) {
+  for (const invalid of [{yearStart: '02-29'}, {expiry: 'custom', expiryDate: '04-31'}, {carryMonths: [13]},
+    {workdays: []}, {carryover: 'percent', carryPercent: 101}, {method: 'annual', annualDays: -1},
+    {carryover: 'limit', carryLimit: -1}]) {
     assert.throws(() => change('2027-01-01', invalid));
   }
   const changed = change('2027-01-01', {yearStart: '04-01'});
@@ -167,6 +168,133 @@ test('history validation covers neighbors, date rules and malformed policy input
   assert.throws(() => api.changePolicy_(later, '2027-01-01', 'remove'), /boundary/);
   assert.throws(() => api.parseSettings_({...form(), start: picker('2027-01-02')}, later), /unique/);
   assert.equal(later.policies.length, 3);
+});
+
+test('allowance and carryover controls follow both selections in setup, added policies and edits', () => {
+  const calls = [];
+  const builder = new Proxy({}, {get: (_, name) => name === 'SelectionInputType' ? {RADIO_BUTTON: 'radio'} : (...args) => {
+    calls.push([name, ...args]);
+    return builder;
+  }});
+  let saved = null;
+  let writes = 0;
+  const service = load({
+    CardService: builder, Utilities: {formatDate: () => start},
+    Calendar: {Events: {list: () => ({timeZone: 'Europe/Stockholm'})}},
+    PropertiesService: {getUserProperties: () => ({
+      getProperty: () => saved, setProperty: () => { writes++; }
+    })}
+  });
+  const check = (action, expected, method = 'monthly') => {
+    const fields = calls.filter(([name]) => name === 'setFieldName').map(([, key]) => key);
+    assert.deepEqual(fields.filter(key => ['method', 'monthlyRate', 'annualDays', 'borrowing', 'yearStart'].includes(key)),
+      method === 'monthly' ? ['method', 'monthlyRate', 'borrowing', 'yearStart'] : ['method', 'annualDays', 'yearStart']);
+    assert.deepEqual(fields.filter(key => key.startsWith('carry') || key.startsWith('expiry')),
+      ['carryover', ...expected]);
+    const showExpiry = expected.includes('expiry');
+    assert.equal(calls.filter(([name]) => name === 'setOnChangeAction').length, showExpiry ? 3 : 2);
+    assert.equal(calls.some(([name, value]) => name === 'setType' && value === 'radio'), showExpiry);
+    const selections = calls.filter(([name, , key, selected]) =>
+      name === 'addItem' && ['next', 'never', 'custom'].includes(key) && selected);
+    assert.equal(selections.length, showExpiry ? 1 : 0);
+    assert.ok(calls.some(([name, value]) => name === 'setPersistValues' && value));
+    const [, params] = calls.find(([name, v]) => name === 'setParameters' && v.policyDraft);
+    assert.equal(params.action, action);
+    return params;
+  };
+  const toggle = (parameters, mode, edits = {}) => {
+    calls.length = 0;
+    service.refreshVacationPolicyFields({commonEventObject: {
+      parameters, formInputs: {carryover: input(mode), ...edits}
+    }});
+  };
+  service.editVacationSettings();
+  toggle(check('settings', ['carryMonths', 'expiry']), 'months', {
+    method: input('annual'), monthlyRate: input('2,75'), borrowing: input('yes'), yearStart: input('04-01')
+  });
+  toggle(check('settings', ['carryMonths', 'expiry'], 'annual'), 'limit', {annualDays: input('27')});
+  toggle(check('settings', ['carryLimit', 'expiry'], 'annual'), 'limit', {
+    method: input('monthly'), carryLimit: input('9')
+  });
+  check('settings', ['carryLimit', 'expiry']);
+  for (const draft of ['2,75', '04-01', '9']) {
+    assert.ok(calls.some(([name, value]) => name === 'setValue' && value === draft));
+  }
+  assert.ok(calls.some(([name, , value, selected]) => name === 'addItem' && value === 'yes' && selected));
+  toggle(check('settings', ['carryLimit', 'expiry']), 'limit', {method: input('annual')});
+  assert.ok(calls.some(([name, value]) => name === 'setValue' && value === '27'));
+  toggle(check('settings', ['carryLimit', 'expiry'], 'annual'), 'months', {method: input('monthly')});
+  toggle(check('settings', ['carryMonths', 'expiry']), 'limit', {carryMonths: input('6, 12')});
+  toggle(check('settings', ['carryLimit', 'expiry']), 'limit', {carryLimit: input('3,5'), expiry: input('custom')});
+  toggle(check('settings', ['carryLimit', 'expiry', 'expiryDate']), 'limit', {
+    expiryDate: input('05-31'), expiry: input('never')
+  });
+  toggle(check('settings', ['carryLimit', 'expiry']), 'none');
+  toggle(check('settings', []), 'all');
+  toggle(check('settings', ['expiry']), 'percent');
+  toggle(check('settings', ['carryPercent', 'expiry']), 'limit', {expiry: input('custom')});
+  check('settings', ['carryLimit', 'expiry', 'expiryDate']);
+  for (const draft of ['3,5', '05-31']) {
+    assert.ok(calls.some(([name, value]) => name === 'setValue' && value === draft));
+  }
+  const date = '2027-01-01';
+  saved = JSON.stringify(options(policy(start, {carryover: 'none'}),
+    policy(date, {method: 'annual', carryover: 'percent', expiry: '03-31'})));
+  calls.length = 0;
+  service.addVacationPolicy({commonEventObject: {formInputs: {effectiveFrom: picker('2026-07-01')}}});
+  toggle(check('add', []), 'months', {method: input('annual')});
+  assert.equal(check('add', ['carryMonths', 'expiry'], 'annual').date, '2026-07-01');
+  calls.length = 0;
+  service.editVacationPolicy({commonEventObject: {parameters: {date}}});
+  assert.ok(calls.some(([name, value]) => name === 'setValue' && value === '03-31'));
+  toggle(check('edit', ['carryPercent', 'expiry', 'expiryDate'], 'annual'), 'none', {method: input('monthly')});
+  assert.equal(check('edit', []).date, date);
+  assert.ok(calls.some(([name, key]) => name === 'setFieldName' && key === 'effectiveFrom'));
+  assert.equal(writes, 0);
+});
+
+test('saving validates only the selected allowance and annual plans never borrow', () => {
+  const monthly = form({monthlyRate: '2,5', borrow: true, annualDays: -1});
+  assert.equal(api.parseSettings_(monthly).policies[0].monthlyRate, 2.5);
+  delete monthly.annualDays;
+  assert.equal(api.parseSettings_(monthly).policies[0].borrow, true);
+  const annual = form({method: 'annual', annualDays: 26, monthlyRate: -1, borrow: true});
+  assert.equal(api.parseSettings_(annual).policies[0].borrow, false);
+  delete annual.monthlyRate;
+  delete annual.borrowing;
+  assert.equal(run(api.parseSettings_(annual), start).balance, 26);
+  delete annual.annualDays;
+  assert.throws(() => api.parseSettings_(annual), /annual vacation days/);
+});
+
+test('only visible carryover fields are validated on save', () => {
+  const invalid = {carryMonths: [13], carryPercent: 101, carryLimit: -1};
+  for (const [mode, active] of Object.entries({
+    none: {expiry: 'invalid'}, all: {}, months: {carryMonths: [8, 9]},
+    limit: {carryLimit: '2,5'}, percent: {carryPercent: 40}
+  })) {
+    const inputs = form({...invalid, carryover: mode, ...active});
+    const p = api.parseSettings_(inputs).policies[0];
+    assert.equal(p.carryover, mode);
+    if (mode === 'limit') assert.equal(p.carryLimit, 2.5);
+    if (mode === 'percent') assert.equal(p.carryPercent, 40);
+    if (mode === 'months') assert.deepEqual([...p.carryMonths], [8, 9]);
+    if (mode !== 'none') assert.throws(() => api.parseSettings_({
+      ...inputs, expiry: input('custom'), expiryDate: input('04-31')
+    }), /MM-DD/);
+  }
+});
+
+test('expiry requires one selection and only custom dates need a valid month and day', () => {
+  const parse = (expiry, expiryDate) => api.parseSettings_({
+    ...form(), expiry: input(expiry), expiryDate: input(expiryDate)
+  }).policies[0].expiry;
+  assert.equal(parse('next', 'invalid'), 'next');
+  assert.equal(parse('never', 'invalid'), 'never');
+  assert.equal(parse('custom', '03-31'), '03-31');
+  assert.throws(() => parse('custom', ''), /MM-DD/);
+  assert.throws(() => parse([], ''), /one valid expiry/);
+  assert.throws(() => parse(['next', 'never'], ''), /one valid expiry/);
 });
 
 test('moving an effective date across another policy reorders the timeline and recalculates accrual', () => {

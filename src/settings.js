@@ -37,39 +37,41 @@ function parsePolicy_(inputs, effectiveFrom) {
     return Number(value);
   };
   const choice = (key, options) => {
-    if (!options.includes(field(key))) throw new Error('Select a valid ' + key + ' option.');
+    if (inputs[key]?.stringInputs?.value?.length !== 1 || !options.includes(field(key))) {
+      throw new Error('Select one valid ' + key + ' option.');
+    }
     return field(key);
   };
   const p = defaultPolicy_(effectiveFrom);
   p.country = countryCode_(field('country'));
   if (p.country == null) throw new Error(TEXT.badCountry);
   p.method = choice('method', ['monthly', 'annual']);
-  if (p.method === 'monthly' || field('monthlyRate')) {
+  if (p.method === 'monthly') {
     p.monthlyRate = number('monthlyRate', TEXT.badRate);
-  }
-  if (p.method === 'annual' || field('annualDays')) {
+    p.borrow = choice('borrowing', ['yes', 'no']) === 'yes';
+  } else {
     p.annualDays = number('annualDays', 'Enter zero or more annual vacation days.');
   }
   p.yearStart = recurringDate_(field('yearStart'), 'vacation year start');
   const days = inputs.workdays?.stringInputs?.value || [];
   p.workdays = [1, 2, 3, 4, 5, 6, 0].filter(day => days.includes(String(day)));
   if (!p.workdays.length) throw new Error('Select at least one workday.');
-  p.borrow = choice('borrowing', ['yes', 'no']) === 'yes';
   p.carryover = choice('carryover', ['none', 'all', 'months', 'limit', 'percent']);
-  if (p.carryover === 'limit' || field('carryLimit')) {
+  if (p.carryover === 'none') return p;
+  if (p.carryover === 'limit') {
     p.carryLimit = number('carryLimit', 'Enter a carryover limit of zero or more days.');
-  }
-  if (p.carryover === 'percent' || field('carryPercent')) {
+  } else if (p.carryover === 'percent') {
     p.carryPercent = number('carryPercent', 'Enter a carryover percentage from 0 to 100.');
+    if (p.carryPercent > 100) throw new Error('Carryover cannot exceed 100%.');
+  } else if (p.carryover === 'months') {
+    const months = field('carryMonths').split(/[,\s]+/).filter(Boolean);
+    if (!months.length || months.some(m => !/^(0?[1-9]|1[0-2])$/.test(m))) {
+      throw new Error('Enter earning months as numbers from 1 to 12, separated by commas.');
+    }
+    p.carryMonths = [...new Set(months.map(Number))].sort((a, b) => a - b);
   }
-  if (p.carryPercent > 100) throw new Error('Carryover cannot exceed 100%.');
-  const months = field('carryMonths').split(/[,\s]+/).filter(Boolean);
-  if (months.some(m => !/^(0?[1-9]|1[0-2])$/.test(m)) || (!months.length && p.carryover === 'months')) {
-    throw new Error('Enter earning months as numbers from 1 to 12, separated by commas.');
-  }
-  p.carryMonths = [...new Set(months.map(Number))].sort((a, b) => a - b);
-  const expiry = field('expiry').toLowerCase() || (p.carryover === 'none' ? 'next' : '');
-  p.expiry = ['next', 'never'].includes(expiry) ? expiry : recurringDate_(expiry, 'carryover expiry');
+  const expiry = choice('expiry', ['next', 'never', 'custom']);
+  p.expiry = expiry === 'custom' ? recurringDate_(field('expiryDate'), 'carryover expiry') : expiry;
   return p;
 }
 

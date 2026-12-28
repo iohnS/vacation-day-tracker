@@ -20,7 +20,7 @@ function button_(title, fn, params) {
   return CardService.newTextButton().setText(title).setOnClickAction(action);
 }
 
-function settingsCard_(settings, today) {
+function settingsCard_(settings, today, policyDraft) {
   const initial = settings || {start: today.slice(0, 4) + '-01-01', opening: 0};
   const t = TEXT;
   const first = policyHistory_(initial)[0];
@@ -44,7 +44,7 @@ function settingsCard_(settings, today) {
     .addWidget(paragraph_(titleHelp_(initial)));
   if (initial.excluded?.length) section.addWidget(paragraph_('<b>' + t.legacy + '</b>'));
   card.addSection(section);
-  policyFields_(card, first);
+  policyFields_(card, first, {action: 'settings', today}, policyDraft);
   const actions = CardService.newButtonSet()
     .addButton(button_(t.save, 'saveVacationSettings').setTextButtonStyle(CardService.TextButtonStyle.FILLED));
   if (settings) actions.addButton(button_(t.cancel, 'refreshVacation'));

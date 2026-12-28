@@ -35,6 +35,8 @@ Separate keywords with commas, semicolons or new lines. Adding `PTO` lets you us
 
 ## Allowances and working days
 
+Choose **How days are earned** to show either the monthly rate and borrowing option or the annual grant. Both plans use the vacation year start date.
+
 - **Start date** uses a calendar picker. A future date keeps today's balance at zero and shows the start year's bookings and year-end forecast. The opening balance takes effect on the selected date.
 - **Vacation days earned per month** defaults to 2. Enter zero or a positive number with up to six decimal places. Both `2.5` and `2,5` work. A partial starting month earns the full amount. Days become available on the first of the following month.
 - **Annual allowance up front** grants the full amount on the first tracking date and each vacation year reset, even in a short period. Enter the opening balance before this grant. If your first allowance is smaller, enter that amount as the initial annual allowance and schedule the normal amount at the next reset.
@@ -67,12 +69,14 @@ For example, with borrowing off, a January 1 start, zero opening days and 2.5 da
 
 The default policy carries unused October–December earnings into the next calendar year. Opening days and January–September earnings expire on December 31. At two days per month over a full year with no opening balance, you earn 24 days. Taking 15 paid days leaves three to use by December 31 and six to carry over.
 
-Choose one transfer rule. Only the matching rule's fields affect the calculation.
+Choose a transfer rule to see its settings. **No carryover** hides all extra fields. **All unused days** shows only the expiry field. Each other rule shows its own input and the expiry field.
 
 - **Selected earning months** takes a comma-separated list such as `10, 11, 12`. Eligible earnings are used after other available days. An annual grant belongs to its grant month. Opening days have no earning month.
 - **All unused days**, **No carryover**, **Up to a fixed limit** and **Percentage of unused days** apply to unspent days from this period, including the initial opening adjustment.
 
-Transferred days keep the original deadline. They cannot transfer again to get a new deadline. Enter `next` for the end of the following vacation year under the granting policy, `never` for no expiry, or a recurring date like `03-31` for the first March 31 after closing. Days are usable through that date. Transfers expiring this period are spent first, then current earnings, then longer-lived transfers. A remaining negative adjustment rolls forward.
+Under **Last day to use transferred days**, select **End of next vacation year**, **No expiry** or **Custom date**. Only **Custom date** asks for a month and day. For example, `03-31` means the first March 31 after the transfer. Days are usable through that date.
+
+Transferred days keep the original deadline under the granting policy. They cannot transfer again to get a new deadline. Transfers expiring this period are spent first, then current earnings, then longer-lived transfers. A remaining negative adjustment rolls forward.
 
 The last month's grant counts in the closing forecast even if released the next day. Carryover rules apply to it. For example, with no borrowing or carryover, December's grant expires before it can be used. The sidebar separates this loss from days you can still book.
 
