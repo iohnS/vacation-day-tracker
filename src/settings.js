@@ -110,6 +110,16 @@ function parseSettings_(inputs, existing) {
   const policies = existing ? policyHistory_(existing).slice() : [];
   policies[0] = parsePolicy_(inputs, start);
   const settings = {start, opening: Number(amount), policies};
+  const ids = new Set();
+  for (const key of Object.keys(inputs)) {
+    if (!/^calendarIds(?:_\d+)?$/.test(key)) continue;
+    for (const id of inputs[key]?.stringInputs?.value || []) {
+      if (id) ids.add(id);
+    }
+  }
+  if (!ids.size) throw new Error(TEXT.selectCalendar);
+  // Primary-only settings retain the existing compact storage format.
+  if (ids.size > 1 || !ids.has('primary')) settings.calendarIds = [...ids];
   const words = uniqueKeywords_(field_(inputs, 'keywords').split(/[,;\r\n]+/));
   if (words.length && JSON.stringify(words) !== JSON.stringify(DEFAULT_KEYWORDS)) {
     if (JSON.stringify(words).length > 2000) throw new Error(TEXT.keywordsError);
@@ -139,6 +149,7 @@ function changePolicy_(settings, date, action, inputs) {
     policies.sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
   }
   const updated = {start: settings.start, opening: settings.opening, policies};
+  if (settings.calendarIds) updated.calendarIds = settings.calendarIds;
   if (settings.keywords) updated.keywords = settings.keywords;
   if (settings.excluded) updated.excluded = settings.excluded;
   return validateTimeline_(updated);
@@ -147,7 +158,7 @@ function changePolicy_(settings, date, action, inputs) {
 function storeSettings_(settings) {
   const data = JSON.stringify(settings);
   if (encodeURIComponent(data).replace(/%../g, 'x').length > 9 * 1024) {
-    throw new Error('Policy history is full. Shorten keywords or remove an unnecessary change.');
+    throw new Error('Settings storage is full. Reduce selected calendars, shorten keywords or remove an unnecessary change.');
   }
   PropertiesService.getUserProperties().setProperty(SETTINGS_KEY, data);
 }

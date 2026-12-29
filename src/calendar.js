@@ -3,8 +3,35 @@ const HOLIDAY_URL = 'https://nagerholidays.com/api/v4/Holidays/';
 const COUNTRY_CODES = Object.keys(COUNTRIES);
 
 function calendarToday_() {
-  const result = Calendar.Events.list('primary', {maxResults: 1, fields: 'timeZone'});
+  // Keep the user's time zone even when the primary calendar is unchecked.
+  const result = Calendar.CalendarList.get('primary', {fields: 'timeZone'});
   return Utilities.formatDate(new Date(), result.timeZone, 'yyyy-MM-dd');
+}
+
+function lacksEventAccess_(role) {
+  return role === 'none' || role === 'freeBusyReader';
+}
+
+function readableCalendars_() {
+  const calendars = new Map();
+  const options = {
+    minAccessRole: 'reader', showHidden: true, maxResults: 250,
+    fields: 'nextPageToken,items(id,primary,accessRole,summary,summaryOverride)'
+  };
+  do {
+    const page = Calendar.CalendarList.list(options);
+    for (const entry of page.items || []) {
+      if (!entry.id || entry.primary || lacksEventAccess_(entry.accessRole)) continue;
+      calendars.set(entry.id, entry.summaryOverride || entry.summary || entry.id);
+    }
+    options.pageToken = page.nextPageToken;
+  } while (options.pageToken);
+  const sorted = [...calendars].sort(([idA, a], [idB, b]) => a.localeCompare(b) || idA.localeCompare(idB));
+  return new Map([['primary', TEXT.primaryCalendar], ...sorted]);
+}
+
+function trackedCalendars_(settings) {
+  return settings.calendarIds?.length ? settings.calendarIds : ['primary'];
 }
 
 function vacationEvents_(settings, through) {
@@ -15,19 +42,32 @@ function vacationEvents_(settings, through) {
     singleEvents: true,
     showDeleted: false,
     maxResults: 2500,
-    fields: 'nextPageToken,items(id,summary,location,start(date),end(date),htmlLink,status,attendees(self,responseStatus))'
+    fields: 'nextPageToken,summary,accessRole,items(id,iCalUID,originalStartTime(date),summary,location,start(date),end(date),htmlLink,status,attendees(self,responseStatus))'
   };
   // Scan pages once regardless of keyword count. Discard unrelated events immediately.
   const matches = vacationMatcher_(settings);
   const events = new Map();
-  do {
-    const page = Calendar.Events.list('primary', options);
-    for (const event of page.items || []) {
-      if (matches(event)) events.set(event.id || event, event);
-    }
-    options.pageToken = page.nextPageToken;
-  } while (options.pageToken);
-  return Array.from(events.values());
+  const calendars = trackedCalendars_(settings);
+  for (const id of calendars) {
+    let pageToken;
+    do {
+      const page = Calendar.Events.list(id, pageToken ? {...options, pageToken} : options);
+      if (lacksEventAccess_(page.accessRole)) throw new Error(TEXT.calendarUnavailable);
+      for (const event of page.items || []) {
+        if (!matches(event)) continue;
+        // Copies of an invitation share a UID. Recurring instances also need
+        // their original date, and plain event IDs are local to one calendar.
+        const key = event.iCalUID
+          ? JSON.stringify(['uid', event.iCalUID, event.originalStartTime?.date || event.start.date])
+          : event.id ? JSON.stringify(['id', id, event.id]) : event;
+        if (events.has(key)) continue;
+        const calendarName = calendars.length > 1 && page.summary;
+        events.set(key, calendarName ? {...event, calendarName} : event);
+      }
+      pageToken = page.nextPageToken;
+    } while (pageToken);
+  }
+  return [...events.values()];
 }
 
 function holidayDates_(response, country, year) {

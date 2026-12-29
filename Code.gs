@@ -366,6 +366,13 @@ const TEXT = {
   "noHolidays": "No public holidays",
   "settings": "Settings",
   "title": "VacaTally - Vacation Days Tracker",
+  "calendars": "Calendars to track",
+  "calendarHelp": "Select one or more calendars. Your choices apply to all dates. Overlapping days count once.",
+  "primaryCalendar": "Primary calendar",
+  "selectCalendar": "Select at least one calendar to track.",
+  "calendarUnavailable": "A selected calendar is unavailable. Uncheck it or restore access before saving.",
+  "calendarListError": "Could not load your calendars. Check Calendar permissions and try again.",
+  "calendarReadError": "Could not read all selected calendars. Retry or open Settings to review your selection.",
   "setup": "Set up VacaTally",
   "start": "Start date",
   "opening": "Opening balance in vacation days",
@@ -777,6 +784,16 @@ function parseSettings_(inputs, existing) {
   const policies = existing ? policyHistory_(existing).slice() : [];
   policies[0] = parsePolicy_(inputs, start);
   const settings = {start, opening: Number(amount), policies};
+  const ids = new Set();
+  for (const key of Object.keys(inputs)) {
+    if (!/^calendarIds(?:_\d+)?$/.test(key)) continue;
+    for (const id of inputs[key]?.stringInputs?.value || []) {
+      if (id) ids.add(id);
+    }
+  }
+  if (!ids.size) throw new Error(TEXT.selectCalendar);
+  // Primary-only settings retain the existing compact storage format.
+  if (ids.size > 1 || !ids.has('primary')) settings.calendarIds = [...ids];
   const words = uniqueKeywords_(field_(inputs, 'keywords').split(/[,;\r\n]+/));
   if (words.length && JSON.stringify(words) !== JSON.stringify(DEFAULT_KEYWORDS)) {
     if (JSON.stringify(words).length > 2000) throw new Error(TEXT.keywordsError);
@@ -806,6 +823,7 @@ function changePolicy_(settings, date, action, inputs) {
     policies.sort((a, b) => a.effectiveFrom.localeCompare(b.effectiveFrom));
   }
   const updated = {start: settings.start, opening: settings.opening, policies};
+  if (settings.calendarIds) updated.calendarIds = settings.calendarIds;
   if (settings.keywords) updated.keywords = settings.keywords;
   if (settings.excluded) updated.excluded = settings.excluded;
   return validateTimeline_(updated);
@@ -814,7 +832,7 @@ function changePolicy_(settings, date, action, inputs) {
 function storeSettings_(settings) {
   const data = JSON.stringify(settings);
   if (encodeURIComponent(data).replace(/%../g, 'x').length > 9 * 1024) {
-    throw new Error('Policy history is full. Shorten keywords or remove an unnecessary change.');
+    throw new Error('Settings storage is full. Reduce selected calendars, shorten keywords or remove an unnecessary change.');
   }
   PropertiesService.getUserProperties().setProperty(SETTINGS_KEY, data);
 }
@@ -824,8 +842,35 @@ const HOLIDAY_URL = 'https://nagerholidays.com/api/v4/Holidays/';
 const COUNTRY_CODES = Object.keys(COUNTRIES);
 
 function calendarToday_() {
-  const result = Calendar.Events.list('primary', {maxResults: 1, fields: 'timeZone'});
+  // Keep the user's time zone even when the primary calendar is unchecked.
+  const result = Calendar.CalendarList.get('primary', {fields: 'timeZone'});
   return Utilities.formatDate(new Date(), result.timeZone, 'yyyy-MM-dd');
+}
+
+function lacksEventAccess_(role) {
+  return role === 'none' || role === 'freeBusyReader';
+}
+
+function readableCalendars_() {
+  const calendars = new Map();
+  const options = {
+    minAccessRole: 'reader', showHidden: true, maxResults: 250,
+    fields: 'nextPageToken,items(id,primary,accessRole,summary,summaryOverride)'
+  };
+  do {
+    const page = Calendar.CalendarList.list(options);
+    for (const entry of page.items || []) {
+      if (!entry.id || entry.primary || lacksEventAccess_(entry.accessRole)) continue;
+      calendars.set(entry.id, entry.summaryOverride || entry.summary || entry.id);
+    }
+    options.pageToken = page.nextPageToken;
+  } while (options.pageToken);
+  const sorted = [...calendars].sort(([idA, a], [idB, b]) => a.localeCompare(b) || idA.localeCompare(idB));
+  return new Map([['primary', TEXT.primaryCalendar], ...sorted]);
+}
+
+function trackedCalendars_(settings) {
+  return settings.calendarIds?.length ? settings.calendarIds : ['primary'];
 }
 
 function vacationEvents_(settings, through) {
@@ -836,19 +881,32 @@ function vacationEvents_(settings, through) {
     singleEvents: true,
     showDeleted: false,
     maxResults: 2500,
-    fields: 'nextPageToken,items(id,summary,location,start(date),end(date),htmlLink,status,attendees(self,responseStatus))'
+    fields: 'nextPageToken,summary,accessRole,items(id,iCalUID,originalStartTime(date),summary,location,start(date),end(date),htmlLink,status,attendees(self,responseStatus))'
   };
   // Scan pages once regardless of keyword count. Discard unrelated events immediately.
   const matches = vacationMatcher_(settings);
   const events = new Map();
-  do {
-    const page = Calendar.Events.list('primary', options);
-    for (const event of page.items || []) {
-      if (matches(event)) events.set(event.id || event, event);
-    }
-    options.pageToken = page.nextPageToken;
-  } while (options.pageToken);
-  return Array.from(events.values());
+  const calendars = trackedCalendars_(settings);
+  for (const id of calendars) {
+    let pageToken;
+    do {
+      const page = Calendar.Events.list(id, pageToken ? {...options, pageToken} : options);
+      if (lacksEventAccess_(page.accessRole)) throw new Error(TEXT.calendarUnavailable);
+      for (const event of page.items || []) {
+        if (!matches(event)) continue;
+        // Copies of an invitation share a UID. Recurring instances also need
+        // their original date, and plain event IDs are local to one calendar.
+        const key = event.iCalUID
+          ? JSON.stringify(['uid', event.iCalUID, event.originalStartTime?.date || event.start.date])
+          : event.id ? JSON.stringify(['id', id, event.id]) : event;
+        if (events.has(key)) continue;
+        const calendarName = calendars.length > 1 && page.summary;
+        events.set(key, calendarName ? {...event, calendarName} : event);
+      }
+      pageToken = page.nextPageToken;
+    } while (pageToken);
+  }
+  return [...events.values()];
 }
 
 function holidayDates_(response, country, year) {
@@ -1174,6 +1232,33 @@ function button_(title, fn, params) {
   return CardService.newTextButton().setText(title).setOnClickAction(action);
 }
 
+function calendarsSection_(settings) {
+  const calendars = readableCalendars_();
+  const selected = new Set(trackedCalendars_(settings));
+  const section = CardService.newCardSection().setHeader(TEXT.calendars)
+    .addWidget(paragraph_(TEXT.calendarHelp));
+  const missing = [...selected].filter(id => !calendars.has(id));
+  if (missing.length) section.addWidget(paragraph_(TEXT.calendarUnavailable));
+  const labels = new Map();
+  for (const label of calendars.values()) labels.set(label, (labels.get(label) || 0) + 1);
+  for (const id of missing) calendars.set(id, 'Unavailable calendar · ' + id);
+  // Split long lists so every checkbox group stays within the 100-item limit.
+  let group;
+  let index = 0;
+  for (const [id, label] of calendars) {
+    if (index % 100 === 0) {
+      if (group) section.addWidget(group);
+      group = CardService.newSelectionInput().setType(CardService.SelectionInputType.CHECK_BOX)
+        .setFieldName(index ? 'calendarIds_' + index / 100 : 'calendarIds')
+        .setTitle(index ? 'More calendars' : 'Google Calendars');
+    }
+    const name = labels.get(label) > 1 && id !== 'primary' ? label + ' · ' + id : label;
+    group.addItem(name, id, selected.has(id));
+    index++;
+  }
+  return section.addWidget(group);
+}
+
 function settingsCard_(settings, today, policyDraft) {
   const initial = settings || {start: today.slice(0, 4) + '-01-01', opening: 0};
   const t = TEXT;
@@ -1199,6 +1284,11 @@ function settingsCard_(settings, today, policyDraft) {
     .addWidget(paragraph_(titleHelp_(initial)));
   if (initial.excluded?.length) section.addWidget(paragraph_('<b>' + t.legacy + '</b>'));
   card.addSection(section);
+  try {
+    card.addSection(calendarsSection_(initial));
+  } catch (error) {
+    return calendarErrorCard_(t.calendarListError, 'editVacationSettings');
+  }
   policyFields_(card, first, {action: 'settings', today}, policyDraft);
   const actions = CardService.newButtonSet()
     .addButton(button_(t.save, 'saveVacationSettings').setTextButtonStyle(CardService.TextButtonStyle.FILLED));
@@ -1221,7 +1311,7 @@ function tripWidget_(trip) {
   const coverage = format_(t.paid, days_(trip.paid)) + ' · ' +
     (trip.unpaid > 0 ? '<font color="#D93025"><b>' + unpaid + '</b></font>' : unpaid);
   const widget = CardService.newDecoratedText().setWrapText(true)
-    .setTopLabel(dates)
+    .setTopLabel(dates + (event.calendarName ? ' · ' + event.calendarName : ''))
     .setText('<b>' + escape_(event.summary) + '</b>' +
       (event.location ? '<br>' + escape_(event.location) : '') + '<br>' + coverage)
     .setBottomLabel(details.join(' · '));
@@ -1229,6 +1319,13 @@ function tripWidget_(trip) {
     widget.setOpenLink(CardService.newOpenLink().setUrl(event.htmlLink));
   }
   return widget;
+}
+
+function calendarErrorCard_(message, retry = 'refreshVacation') {
+  const buttons = CardService.newButtonSet().addButton(button_(TEXT.retry, retry));
+  if (retry !== 'editVacationSettings') buttons.addButton(button_(TEXT.settings, 'editVacationSettings'));
+  return CardService.newCardBuilder().setHeader(CardService.newCardHeader().setTitle(TEXT.title))
+    .addSection(CardService.newCardSection().addWidget(paragraph_(message)).addWidget(buttons)).build();
 }
 
 function dashboard_(settings, today, pageIndex) {
@@ -1239,19 +1336,20 @@ function dashboard_(settings, today, pageIndex) {
   const t = TEXT;
   const period = planningPeriod_(policies, today);
   const through = periodFrom_(policies, period.next).end;
-  const events = vacationEvents_(settings, through);
+  let events;
+  try {
+    events = vacationEvents_(settings, through);
+  } catch (error) {
+    // Never present a balance computed from only part of the selection.
+    return calendarErrorCard_(t.calendarReadError);
+  }
   let holidays;
   try {
     holidays = holidaysForTrips_(settings, through, events);
   } catch (error) {
     console.warn('Holiday lookup failed: ' + error.message);
-    const buttons = CardService.newButtonSet().addButton(button_(t.retry, 'refreshVacation'));
     const country = escape_(COUNTRIES[error.country]);
-    const message = format_(t.holidayError, country);
-    return CardService.newCardBuilder().setHeader(CardService.newCardHeader().setTitle(t.title))
-      .addSection(CardService.newCardSection()
-        .addWidget(paragraph_(message))
-        .addWidget(buttons.addButton(button_(t.settings, 'editVacationSettings')))).build();
+    return calendarErrorCard_(format_(t.holidayError, country));
   }
   const report = calculate_(settings, today, through, events, holidays);
   const future = settings.start > today;
@@ -1337,6 +1435,10 @@ function saveVacationSettings(e) {
   const today = calendarToday_();
   try {
     const settings = parseSettings_(e.commonEventObject.formInputs, readSettings_());
+    if (settings.calendarIds) {
+      const available = readableCalendars_();
+      if (settings.calendarIds.some(id => !available.has(id))) throw new Error(TEXT.calendarUnavailable);
+    }
     const card = dashboard_(settings, today, 0);
     storeSettings_(settings);
     return update_(card);

@@ -11,6 +11,7 @@ const load = (services = {}) => vm.runInNewContext(source + `
     confirmVacationPolicyRemoval, refreshVacation, storeSettings_})`, services);
 const api = load();
 const start = '2026-01-01';
+const calendarList = {get: () => ({timeZone: 'Europe/Stockholm'}), list: () => ({items: []})};
 const policy = (date, overrides = {}) => ({...api.defaultPolicy_(date), ...overrides});
 const options = (first, ...later) => api.validateTimeline_({
   start: first.effectiveFrom, opening: 0, policies: [first, ...later]
@@ -27,7 +28,7 @@ const picker = date => ({dateInput: {msSinceEpoch: String(Date.parse(date))}});
 function form(overrides = {}) {
   const p = policy(start, overrides);
   const fields = {...p, borrowing: p.borrow ? 'yes' : 'no', carryMonths: p.carryMonths.join(', '),
-    opening: '0', keywords: 'PTO, Vacation'};
+    opening: '0', keywords: 'PTO, Vacation', calendarIds: 'primary'};
   return {...Object.fromEntries(Object.entries(fields).map(([k, v]) => [k, input(v)])), start: picker(start)};
 }
 
@@ -180,7 +181,7 @@ test('allowance and carryover controls follow both selections in setup, added po
   let writes = 0;
   const service = load({
     CardService: builder, Utilities: {formatDate: () => start},
-    Calendar: {Events: {list: () => ({timeZone: 'Europe/Stockholm'})}},
+    Calendar: {CalendarList: calendarList},
     PropertiesService: {getUserProperties: () => ({
       getProperty: () => saved, setProperty: () => { writes++; }
     })}
@@ -331,8 +332,7 @@ test('sidebar migrates legacy settings and lets users schedule, correct and remo
     PropertiesService: {getUserProperties: () => ({
       getProperty: () => saved, setProperty: (_, json) => { saved = json; }
     })},
-    Calendar: {Events: {list: (_, opts) => opts.fields === 'timeZone' ?
-      {timeZone: 'Europe/Stockholm'} : {items: events}}}
+    Calendar: {CalendarList: calendarList, Events: {list: () => ({items: events})}}
   });
   const click = (action, date, formInputs) => ({commonEventObject: {parameters: {date, action}, formInputs}});
   const july = '2026-07-01';
@@ -396,7 +396,7 @@ test('sidebar migrates legacy settings and lets users schedule, correct and remo
   const before = saved;
   service.saveVacationPolicy(click('remove', start));
   assert.equal(saved, before);
-  assert.throws(() => service.storeSettings_({keywords: ['å'.repeat(5000)]}), /history is full/);
+  assert.throws(() => service.storeSettings_({keywords: ['å'.repeat(5000)]}), /storage is full/);
   assert.equal(saved, before);
 });
 

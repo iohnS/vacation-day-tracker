@@ -4,11 +4,29 @@ Open [Setup.html](Setup.html) in a browser for a working example and installatio
 
 ## Updating an existing installation
 
-Replace [Code.gs](Code.gs) and [appsscript.json](appsscript.json) in the existing Apps Script project, save and reload Google Calendar. The toolbar identifies the add-on as **VacaTally**. The main sidebar card displays **Vacation Days Tracker** with your available days underneath. Calendar access remains read-only and the required permissions have not changed. The [umbrella icon](assets/vacation-tracker-logo/vacation-tracker-128.png) must remain publicly accessible at the manifest's logo URL.
+Replace [Code.gs](Code.gs) and [appsscript.json](appsscript.json) in the existing Apps Script project, save and reload Google Calendar. Open **Vacation Days Tracker** and approve the new read-only permissions. The [umbrella icon](assets/vacation-tracker-logo/vacation-tracker-128.png) must remain publicly accessible at the manifest's logo URL.
+
+This version requests [read-only access to the calendar list and events](https://developers.google.com/workspace/calendar/api/auth) so you can select shared and subscribed calendars. It replaces `calendar.events.owned.readonly` with `calendar.events.readonly` and `calendar.calendarlist.readonly`. For a Marketplace release, update the OAuth scopes in Google Auth Platform and the Marketplace SDK to match the manifest.
 
 Existing settings become the initial policy. Old manually skipped dates remain active until you save the initial settings.
 
 For publishing, use **VacaTally – Vacation Days Tracker** as the application name in both the [Workspace Marketplace listing](https://developers.google.com/workspace/marketplace/create-listing) and the Google Auth Platform consent screen. Those names are managed separately from the local files.
+
+After deploying the VacaTally site from the Dashboard project, use these Marketplace support links.
+
+| Listing field | URL |
+| --- | --- |
+| Setup URL | https://vacation.iohn.se/setup/ |
+| Support URL | https://vacation.iohn.se/support/ |
+
+## Calendars to track
+
+Only **Primary calendar** is checked by default, including for existing installations. In **Settings → Calendars to track**, check any combination of calendars and select **Save**. To track a dedicated vacation calendar by itself, check it and uncheck the primary calendar. Keep at least one selected.
+
+- You can choose calendars you own and shared or subscribed calendars where you have permission to read event details. Free/busy access is insufficient. A private event with a hidden title cannot match a keyword.
+- The selection applies across your entire history. Changing it recalculates past and future trips. The primary calendar still supplies the time zone for today, even when its events are excluded.
+- VacaTally stores your calendar selection in your user settings. It reads events only from selected calendars. Copies of the same invitation count once, recurring occurrences remain separate and overlapping trips share each vacation day.
+- If a selected calendar becomes inaccessible, restore access or uncheck it in **Settings**. The sidebar hides incomplete balances.
 
 ## Policy history
 
@@ -51,7 +69,7 @@ Choose **How days are earned** to show either the monthly rate and borrowing opt
 
 ## What counts
 
-Create an all-day event on your primary calendar. Use `Vacation`, `Vacation: Paris`, `Annual leave - Paris` or `[Holiday] Paris`. Matching ignores case and repeated whitespace. A keyword must stand alone, precede a colon or dash, or appear in brackets at the start. `Vacation planning` does not count. Click a trip in the sidebar to open its Calendar entry.
+Create an all-day event on a selected calendar. Use `Vacation`, `Vacation: Paris`, `Annual leave - Paris` or `[Holiday] Paris`. Matching ignores case and repeated whitespace. A keyword must stand alone, precede a colon or dash, or appear in brackets at the start. `Vacation planning` does not count. Click a trip in the sidebar to open its Calendar entry.
 
 The add-on reads the relevant event fields for the tracking window in pages and checks titles inside Apps Script. It discards unrelated events. No calendar data or custom keywords go to a translation service.
 

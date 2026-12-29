@@ -7,6 +7,10 @@ const {bundle} = require('./build.cjs');
 const source = fs.readFileSync(__dirname + '/Code.gs', 'utf8');
 const tracker = vm.runInNewContext(source + '\n({defaultPolicy_, calculate_, earned_, parseSettings_, vacationEvents_, isVacation_, saveVacationSettings, vacationHome, refreshVacation, editVacationSettings})', {});
 const settings = {start: '2026-01-01', opening: 5};
+const calendarList = {
+  get: () => ({timeZone: 'Europe/Stockholm'}),
+  list: () => ({items: [{id: 'me@example.com', primary: true}]})
+};
 const vacation = (start, end, extra = {}) => ({
   summary: 'Vacation: Paris', id: start, start: {date: start}, end: {date: end}, ...extra
 });
@@ -58,7 +62,7 @@ test('custom keywords replace the defaults, normalize duplicates and match punct
 test('the setup guide matches both source files and permits holiday lookups', () => {
   const manifest = JSON.parse(fs.readFileSync(__dirname + '/appsscript.json', 'utf8'));
   const guide = fs.readFileSync(__dirname + '/Setup.html', 'utf8');
-  assert.equal(manifest.addOns.common.name, 'VacaTally');
+  assert.equal(manifest.addOns.common.name, 'Vacation Days Tracker');
   assert.ok(guide.includes('<title>VacaTally – Vacation Days Tracker · Setup</title>'));
   const embedded = guide.match(/id="appsscript\.json">([\s\S]*?)<\/textarea>/);
   assert.ok(embedded, 'Setup guide must include the manifest');
@@ -69,7 +73,8 @@ test('the setup guide matches both source files and permits holiday lookups', ()
   assert.ok(manifest.addOns.common.openLinkUrlPrefixes.includes('https://nagerholidays.com/api'));
   assert.deepEqual(manifest.oauthScopes.sort(), [
     'https://www.googleapis.com/auth/calendar.addons.execute',
-    'https://www.googleapis.com/auth/calendar.events.owned.readonly',
+    'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+    'https://www.googleapis.com/auth/calendar.events.readonly',
     'https://www.googleapis.com/auth/script.external_request'
   ]);
 });
@@ -238,7 +243,7 @@ test('day counts are stable across DST and leap days', () => {
 });
 
 function form(start, opening, monthlyRate = '2', country = '') {
-  const values = {opening, monthlyRate, country, method: 'monthly', yearStart: '01-01',
+  const values = {opening, monthlyRate, country, calendarIds: ['primary'], method: 'monthly', yearStart: '01-01',
     annualDays: '24', workdays: ['1','2','3','4','5'], borrowing: 'no', carryover: 'months',
     carryMonths: '10, 11, 12', carryLimit: '5', carryPercent: '100', expiry: 'next'};
   const inputs = Object.fromEntries(Object.entries(values)
@@ -246,6 +251,160 @@ function form(start, opening, monthlyRate = '2', country = '') {
   inputs.start = {dateInput: {msSinceEpoch: String(Date.parse(start + 'T00:00:00Z'))}};
   return inputs;
 }
+
+test('calendar choices default to primary, persist across policy changes and support secondary-only tracking', () => {
+  const calls = [];
+  const reads = [];
+  const pages = [];
+  let saved;
+  let lostAccess = false;
+  const builder = new Proxy({}, {get: (_, name) => (...args) => {
+    calls.push([name, ...args]);
+    return builder;
+  }});
+  const app = vm.runInNewContext(source + '\n({vacationHome, editVacationSettings, saveVacationSettings, changePolicy_})', {
+    CardService: builder,
+    Utilities: {formatDate: (_, zone) => {
+      assert.equal(zone, 'Europe/Stockholm');
+      return '2026-03-04';
+    }},
+    PropertiesService: {getUserProperties: () => ({
+      getProperty: () => saved, setProperty: (_, json) => { saved = json; }
+    })},
+    Calendar: {
+      CalendarList: {
+        get: (id, opts) => {
+          assert.equal(id, 'primary');
+          assert.equal(opts.fields, 'timeZone');
+          return {timeZone: 'Europe/Stockholm'};
+        },
+        list: opts => {
+          pages.push(opts.pageToken);
+          assert.equal(opts.minAccessRole, 'reader');
+          if (!opts.pageToken) return {nextPageToken: 'more', items: [
+            {id: 'me@example.com', primary: true, summary: 'Me'},
+            {id: 'busy', accessRole: 'freeBusyReader'},
+            {id: 'work', accessRole: 'owner', summary: 'Team', summaryOverride: 'My work'}
+          ]};
+          return {items: lostAccess ? [] : [{id: 'shared', accessRole: 'reader', summary: 'Family'}]};
+        }
+      },
+      Events: {list: id => {
+        reads.push(id);
+        if (id === 'shared' && lostAccess) throw new Error('Forbidden');
+        return {summary: id === 'shared' ? 'Family' : 'Work',
+          items: [vacation('2026-03-02', '2026-03-03')]};
+      }}
+    }
+  });
+  const choices = () => calls.filter(([name, , value]) =>
+    name === 'addItem' && ['primary', 'me@example.com', 'busy', 'work', 'shared'].includes(value));
+  const saw = text => calls.some(([, value]) => typeof value === 'string' && value.includes(text));
+  const save = ids => {
+    const formInputs = form(settings.start, '5');
+    if (ids.length) formInputs.calendarIds.stringInputs.value = ids;
+    else delete formInputs.calendarIds;
+    app.saveVacationSettings({commonEventObject: {formInputs}});
+  };
+  app.vacationHome();
+  assert.deepEqual(pages, [undefined, 'more']);
+  assert.deepEqual(choices(), [
+    ['addItem', 'Primary calendar', 'primary', true],
+    ['addItem', 'Family', 'shared', false],
+    ['addItem', 'My work', 'work', false]
+  ]);
+  assert.deepEqual(reads, []);
+  save([]);
+  assert.ok(saw('Select at least one calendar'));
+  assert.equal(saved, undefined);
+  save(['primary', 'shared', 'shared']);
+  assert.deepEqual(reads.splice(0), ['primary', 'shared']);
+  assert.deepEqual(JSON.parse(saved).calendarIds, ['primary', 'shared']);
+  assert.ok(saw('8 days left to book'));
+  assert.ok(saw(' · Family'));
+  calls.length = 0;
+  app.editVacationSettings();
+  assert.deepEqual(choices().filter(row => row[3]).map(row => row[2]), ['primary', 'shared']);
+  save(['work', 'shared']);
+  assert.deepEqual(reads.splice(0), ['work', 'shared']);
+  const changed = app.changePolicy_(JSON.parse(saved), '2027-01-01', 'add', form(settings.start, '5'));
+  assert.deepEqual(changed.calendarIds, ['work', 'shared']);
+  saved = JSON.stringify(changed);
+  calls.length = 0;
+  lostAccess = true;
+  app.vacationHome();
+  assert.ok(saw('Could not read all selected calendars'));
+  assert.ok(!saw('left to book'));
+  app.editVacationSettings();
+  assert.ok(saw('Unavailable calendar · shared'));
+  const before = saved;
+  save(['work', 'shared']);
+  assert.equal(saved, before);
+  reads.length = 0;
+  save(['work']);
+  assert.deepEqual(reads, ['work']);
+  assert.deepEqual(JSON.parse(saved).calendarIds, ['work']);
+  save(['primary']);
+  assert.equal(JSON.parse(saved).calendarIds, undefined);
+});
+
+test('a calendar that loses event detail access cannot silently return an empty balance', () => {
+  for (const accessRole of ['none', 'freeBusyReader']) {
+    const app = vm.runInNewContext(source + '\n({vacationEvents_, readableCalendars_, TEXT})', {
+      Calendar: {
+        CalendarList: {list: () => ({items: [{id: 'shared', accessRole}]})},
+        Events: {list: () => ({accessRole, items: []})}
+      }
+    });
+    assert.equal(app.readableCalendars_().has('shared'), false);
+    assert.throws(() => app.vacationEvents_({...settings, calendarIds: ['shared']}, '2026-12-31'),
+      {message: app.TEXT.calendarUnavailable});
+  }
+});
+
+test('calendar checkboxes split long lists and accept selections across groups', () => {
+  const fields = [];
+  const builder = new Proxy({}, {get: (_, name) => (...args) => {
+    if (name === 'setFieldName') fields.push([args[0], 0]);
+    if (name === 'addItem') fields.at(-1)[1]++;
+    return builder;
+  }});
+  const items = Array.from({length: 106}, (_, i) => ({id: 'c' + i, summary: 'Calendar ' + i}));
+  const app = vm.runInNewContext(source + '\n({calendarsSection_})', {
+    CardService: builder, Calendar: {CalendarList: {list: () => ({items})}}
+  });
+  app.calendarsSection_(settings);
+  assert.deepEqual(fields, [['calendarIds', 100], ['calendarIds_1', 7]]);
+  const inputs = form(settings.start, '5');
+  inputs.calendarIds_1 = {stringInputs: {value: ['c99']}};
+  assert.deepEqual([...tracker.parseSettings_(inputs).calendarIds], ['primary', 'c99']);
+  delete inputs.calendarIds;
+  assert.deepEqual([...tracker.parseSettings_(inputs).calendarIds], ['c99']);
+});
+
+test('per-calendar paging keeps local IDs distinct and merges copies of each recurring invitation', () => {
+  const calls = [];
+  const first = vacation('2026-03-02', '2026-03-03', {id: 'invite1', iCalUID: 'weekly'});
+  const second = vacation('2026-03-09', '2026-03-10', {id: 'invite2', iCalUID: 'weekly'});
+  const app = vm.runInNewContext(source + '\n({vacationEvents_, calculate_})', {
+    Calendar: {Events: {list: (id, opts) => {
+      calls.push([id, opts.pageToken]);
+      if (opts.pageToken) return {items: [vacation(id === 'primary' ? '2026-03-04' : '2026-03-05',
+        '2026-03-06', {id: 'same-local-id'})]};
+      return {nextPageToken: id + '-next', items: [first, second].map(event =>
+        ({...event, id: id + event.id}))};
+    }}}
+  });
+  const opts = {...settings, calendarIds: ['primary', 'shared']};
+  const events = app.vacationEvents_(opts, '2026-12-31');
+  assert.deepEqual(calls, [
+    ['primary', undefined], ['primary', 'primary-next'], ['shared', undefined], ['shared', 'shared-next']
+  ]);
+  assert.equal(events.length, 4);
+  const result = app.calculate_(opts, '2026-03-31', '2026-12-31', events);
+  assert.equal(result.used, 4);
+  assert.equal(result.trips.reduce((total, trip) => total + trip.shared, 0), 1);
+});
 
 test('settings handle decimal commas, Nager.Holidays calendars and calendar dates', () => {
   const parse = (...args) => tracker.parseSettings_(form(...args));
@@ -398,9 +557,8 @@ test('Apps Script setup, paginated reads, refresh and invalid settings with fake
     PropertiesService: {getUserProperties: () => ({
       getProperty: () => saved, setProperty: (_, json) => { saved = json; }
     })},
-    Calendar: {Events: {list: (id, opts) => {
+    Calendar: {CalendarList: calendarList, Events: {list: (id, opts) => {
       assert.equal(id, 'primary');
-      if (opts.fields === 'timeZone') return {timeZone: 'Europe/Stockholm'};
       pages++;
       assert.equal(opts.q, undefined);
       assert.equal(opts.singleEvents, true);
@@ -411,7 +569,7 @@ test('Apps Script setup, paginated reads, refresh and invalid settings with fake
   });
   const saw = text => calls.some(([_, value]) => typeof value === 'string' && value.includes(text));
   app.vacationHome();
-  assert.ok(calls.some(([name, value]) => name === 'setTitle' && value === 'Vacation Days Tracker'));
+  assert.ok(calls.some(([name, value]) => name === 'setTitle' && value === 'VacaTally - Vacation Days Tracker'));
   assert.ok(calls.some(([name, value]) => name === 'setSubtitle' && value === 'Set up VacaTally'));
   assert.ok(calls.some(([name, value]) => name === 'setValueInMsSinceEpoch' && value === Date.UTC(2026, 0, 1)));
   assert.ok(saw('href="https://nagerholidays.com/api"'));
@@ -421,7 +579,7 @@ test('Apps Script setup, paginated reads, refresh and invalid settings with fake
   calls.length = 0;
   app.saveVacationSettings({commonEventObject: {formInputs: form('2026-01-01', '5')}});
   assert.equal(pages, 2);
-  assert.ok(calls.some(([name, value]) => name === 'setTitle' && value === 'Vacation Days Tracker'));
+  assert.ok(calls.some(([name, value]) => name === 'setTitle' && value === 'VacaTally - Vacation Days Tracker'));
   assert.ok(calls.some(([name, value]) => name === 'setSubtitle' && value === '7 days left to book'));
   assert.ok(saw('Earned so far  <b>4 days</b>'));
   assert.ok(saw('Total earned in 2026  <b>+24 days</b>'));
@@ -503,8 +661,7 @@ test('old language preferences keep bookings, English UI and editable keywords',
     PropertiesService: {getUserProperties: () => ({
       getProperty: () => saved, setProperty: (_, json) => { saved = json; }
     })},
-    Calendar: {Events: {list: (_, opts) => {
-      if (opts.fields === 'timeZone') return {timeZone: 'Europe/Stockholm'};
+    Calendar: {CalendarList: calendarList, Events: {list: (_, opts) => {
       queries.push([opts.q, opts.pageToken]);
       if (!opts.pageToken) return {nextPageToken: 'next', items: [swedish, other]};
       return {items: [english, swedish, vacation('2026-03-16', '2026-03-17', {summary: 'PTO: Berlin'})]};
@@ -622,8 +779,7 @@ test('unsupported saved calendars require an explicit choice on each affected po
     PropertiesService: {getUserProperties: () => ({
       getProperty: () => saved, setProperty: (_, json) => { saved = json; }
     })},
-    Calendar: {Events: {list: (_, opts) => {
-      if (opts.fields === 'timeZone') return {timeZone: 'Europe/Stockholm'};
+    Calendar: {CalendarList: calendarList, Events: {list: () => {
       reads++;
       return {};
     }}}
