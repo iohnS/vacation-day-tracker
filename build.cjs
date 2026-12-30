@@ -35,6 +35,14 @@ function bundle() {
   return {code, calculations};
 }
 
+function checkMarketplaceLogo(url) {
+  const image = new URL(url);
+  if (!url.startsWith('https://lh3.googleusercontent.com/') ||
+      image.origin !== 'https://lh3.googleusercontent.com' || image.pathname === '/') {
+    throw new Error('Set addOns.common.logoUrl to the Google-hosted Store Listing icon URL. See MARKETPLACE.md.');
+  }
+}
+
 function build() {
   const {code, calculations} = bundle();
   const html = require('./build-guide.cjs').renderGuide(code, calculations);
@@ -42,5 +50,10 @@ function build() {
   fs.writeFileSync(path.join(__dirname, 'Setup.html'), html);
 }
 
-module.exports = {bundle, build};
-if (require.main === module) build();
+module.exports = {bundle, build, checkMarketplaceLogo};
+if (require.main === module) {
+  if (process.argv.includes('--marketplace')) {
+    checkMarketplaceLogo(json('appsscript.json').addOns.common.logoUrl);
+  }
+  build();
+}

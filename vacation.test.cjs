@@ -2,7 +2,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const vm = require('node:vm');
-const {bundle} = require('./build.cjs');
+const {bundle, checkMarketplaceLogo} = require('./build.cjs');
 
 const source = fs.readFileSync(__dirname + '/Code.gs', 'utf8');
 const tracker = vm.runInNewContext(source + '\n({defaultPolicy_, calculate_, earned_, parseSettings_, vacationEvents_, isVacation_, saveVacationSettings, vacationHome, refreshVacation, editVacationSettings})', {});
@@ -62,8 +62,14 @@ test('custom keywords replace the defaults, normalize duplicates and match punct
 test('the setup guide matches both source files and permits holiday lookups', () => {
   const manifest = JSON.parse(fs.readFileSync(__dirname + '/appsscript.json', 'utf8'));
   const guide = fs.readFileSync(__dirname + '/Setup.html', 'utf8');
-  assert.equal(manifest.addOns.common.name, 'Vacation Days Tracker');
-  assert.ok(guide.includes('<title>VacaTally – Vacation Days Tracker · Setup</title>'));
+  const {name, universalActions, openLinkUrlPrefixes} = manifest.addOns.common;
+  assert.equal(name, require('./config/messages.json').title);
+  assert.ok(guide.includes('<title>' + name + ' · Setup</title>'));
+  assert.deepEqual(universalActions.map(action => action.openLink),
+    ['setup', 'support', 'privacy', 'terms'].map(page => 'https://vacation.iohn.se/' + page + '/'));
+  for (const {openLink} of universalActions) {
+    assert.ok(openLinkUrlPrefixes.some(prefix => openLink.startsWith(prefix)));
+  }
   const embedded = guide.match(/id="appsscript\.json">([\s\S]*?)<\/textarea>/);
   assert.ok(embedded, 'Setup guide must include the manifest');
   assert.deepEqual(JSON.parse(embedded[1].replaceAll('&lt;', '<').replaceAll('&amp;', '&')), manifest);
@@ -77,6 +83,27 @@ test('the setup guide matches both source files and permits holiday lookups', ()
     'https://www.googleapis.com/auth/calendar.events.readonly',
     'https://www.googleapis.com/auth/script.external_request'
   ]);
+});
+
+test('Marketplace release requires a Google-hosted icon, independent of the offline filename', () => {
+  checkMarketplaceLogo('https://lh3.googleusercontent.com/opaque-image-id=s128');
+  for (const url of ['https://vacation.iohn.se/logo.png', 'http://lh3.googleusercontent.com/icon',
+    'https://lh3.googleusercontent.com/', 'https://lh3.googleusercontent.com.example.org/icon']) {
+    assert.throws(() => checkMarketplaceLogo(url), /Store Listing/);
+  }
+});
+
+test('Marketplace copy matches the app, links and scopes', () => {
+  const listing = fs.readFileSync(__dirname + '/MARKETPLACE.md', 'utf8');
+  const {addOns, oauthScopes} = require('./appsscript.json');
+  const fields = [...listing.matchAll(/```text\r?\n([\s\S]*?)\r?\n```/g)].map(match => match[1]);
+  const [name, short, details] = fields;
+  assert.equal(name, addOns.common.name);
+  assert.ok(name.length <= 50 && short.length <= 200 && details.length < 16000);
+  assert.doesNotMatch(short + details, /Google Calendar(?!™)/);
+  assert.ok(details.includes('Google Calendar™ is a trademark of Google LLC.'));
+  for (const {openLink} of addOns.common.universalActions) assert.ok(listing.includes(openLink));
+  for (const scope of oauthScopes) assert.ok(listing.includes(scope));
 });
 
 test('only completed months add to the spendable balance', () => {

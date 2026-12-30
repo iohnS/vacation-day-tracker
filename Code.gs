@@ -1250,7 +1250,7 @@ function calendarsSection_(settings) {
       if (group) section.addWidget(group);
       group = CardService.newSelectionInput().setType(CardService.SelectionInputType.CHECK_BOX)
         .setFieldName(index ? 'calendarIds_' + index / 100 : 'calendarIds')
-        .setTitle(index ? 'More calendars' : 'Google Calendars');
+        .setTitle(index ? 'More calendars' : 'Available calendars');
     }
     const name = labels.get(label) > 1 && id !== 'primary' ? label + ' · ' + id : label;
     group.addItem(name, id, selected.has(id));

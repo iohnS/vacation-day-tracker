@@ -1,23 +1,16 @@
-# VacaTally – Vacation Days Tracker
+# VacaTally - Vacation Days Tracker
 
 Open [Setup.html](Setup.html) in a browser for a working example and installation steps. The only files needed in Google Apps Script are [Code.gs](Code.gs) and [appsscript.json](appsscript.json). Use a new project with the default Google Cloud project. The manifest enables [Calendar API v3](https://developers.google.com/apps-script/guides/services/advanced). If you use a custom Cloud project, enable that API there as well.
 
 ## Updating an existing installation
 
-Replace [Code.gs](Code.gs) and [appsscript.json](appsscript.json) in the existing Apps Script project, save and reload Google Calendar. Open **Vacation Days Tracker** and approve the new read-only permissions. The [umbrella icon](assets/vacation-tracker-logo/vacation-tracker-128.png) must remain publicly accessible at the manifest's logo URL.
+Replace [Code.gs](Code.gs) and [appsscript.json](appsscript.json) in the existing Apps Script project, save and reload Google Calendar™. Open **VacaTally - Vacation Days Tracker** and review the permissions. The [umbrella icon](assets/vacation-tracker-logo/vacation-tracker-128.png) must remain publicly accessible at the manifest's logo URL.
 
 This version requests [read-only access to the calendar list and events](https://developers.google.com/workspace/calendar/api/auth) so you can select shared and subscribed calendars. It replaces `calendar.events.owned.readonly` with `calendar.events.readonly` and `calendar.calendarlist.readonly`. For a Marketplace release, update the OAuth scopes in Google Auth Platform and the Marketplace SDK to match the manifest.
 
 Existing settings become the initial policy. Old manually skipped dates remain active until you save the initial settings.
 
-For publishing, use **VacaTally – Vacation Days Tracker** as the application name in both the [Workspace Marketplace listing](https://developers.google.com/workspace/marketplace/create-listing) and the Google Auth Platform consent screen. Those names are managed separately from the local files.
-
-After deploying the VacaTally site from the Dashboard project, use these Marketplace support links.
-
-| Listing field | URL |
-| --- | --- |
-| Setup URL | https://vacation.iohn.se/setup/ |
-| Support URL | https://vacation.iohn.se/support/ |
+For the existing Marketplace submission, follow the [listing and release instructions](MARKETPLACE.md). Use the existing Apps Script deployment and the Google-hosted icon URL from the store listing. A personal installation can use the website icon.
 
 ## Calendars to track
 

@@ -3,11 +3,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const read = file => fs.readFileSync(path.join(__dirname, file), 'utf8');
 const manifest = read('appsscript.json');
-const {name: toolbarName, logoUrl} = JSON.parse(manifest).addOns.common;
-const appName = 'VacaTally';
-const {title: trackerTitle} = JSON.parse(read('config/messages.json'));
-const logoFile = path.basename(logoUrl);
-const logo = fs.readFileSync(path.join(__dirname, 'assets', 'vacation-tracker-logo', logoFile), 'base64');
+const {name: appName} = JSON.parse(manifest).addOns.common;
+// Marketplace image URLs have opaque paths. Embed the same upload for offline use.
+const logo = fs.readFileSync(path.join(__dirname, 'assets', 'vacation-tracker-logo', 'vacation-tracker-128.png'), 'base64');
 
 function copyPanel(file, contents) {
   const escaped = contents.replaceAll('&', '&amp;').replaceAll('<', '&lt;');
@@ -20,7 +18,7 @@ function renderGuide(code, calculations) {
   return `<!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>${appName} – ${toolbarName} · Setup</title>
+<title>${appName} · Setup</title>
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#f8f8f2;color:#163d38;font:16px/1.55 "Segoe UI",sans-serif}
@@ -54,21 +52,21 @@ footer{color:#496460;font-size:14px;padding-top:20px;border-top:1px solid #c9d6d
 @media(max-width:760px){article{grid-template-columns:1fr;gap:12px}main{padding-top:26px}aside{grid-row:1;margin-bottom:20px}}
 </style></head>
 <body><main>
-<header><img width="40" height="40" src="data:image/png;base64,${logo}" alt="">${appName} – ${toolbarName}</header>
-<h1>Set up your Calendar sidebar</h1>
+<header><img width="40" height="40" src="data:image/png;base64,${logo}" alt="">${appName}</header>
+<h1>Set up your calendar sidebar</h1>
 <p class="lede">Track the days you’ve earned, used and booked. You’ll need a Google account and two files, both included here.</p>
-<p><b>Updating an existing installation?</b> Replace both files in steps 2 and 3. Save, reload Calendar and approve the new read-only permissions. Look for ${toolbarName} in the toolbar and ${trackerTitle} in the sidebar.</p>
+<p><b>Updating an existing installation?</b> Replace both files in steps 2 and 3. Save, reload Google Calendar™ and review the permissions. Look for ${appName} in the sidebar.</p>
 <article><ol>
 <li><h2>Create a private project</h2>
-<p>Open <a href="https://script.google.com/home" target="_blank" rel="noopener">Google Apps Script</a> with the account you use for Calendar. Choose <b>New project</b>. Name the project <b>${appName}</b>.</p></li>
+<p>Open the <a href="https://script.google.com/home" target="_blank" rel="noopener">script editor</a> with the account you use for your calendar. Choose <b>New project</b>. Name the project <b>${appName}</b>.</p></li>
 <li><h2>Add the tracker</h2>
 <p>In the editor, replace everything in <b>Code.gs</b> with the copied code and save.</p>
 ${copyPanel('Code.gs', code)}</li>
-<li><h2>Connect Google Calendar</h2>
+<li><h2>Connect Google Calendar™</h2>
 <p>In <b>Project Settings</b>, enable <b>Show “appsscript.json” manifest file in editor</b>. Return to the editor, replace the contents of <b>appsscript.json</b> and save.</p>
 ${copyPanel('appsscript.json', manifest)}</li>
 <li><h2>Install for yourself</h2>
-<p>Choose <b>Deploy → Test deployments → Install → Done</b>. Refresh <a href="https://calendar.google.com/" target="_blank" rel="noopener">Google Calendar</a>. Click the colorful umbrella with the checkmark on the right. Review permissions to run the add-on, see your calendar list, read events across your calendars and connect to the holiday service.</p>
+<p>Choose <b>Deploy → Test deployments → Install → Done</b>. Refresh <a href="https://calendar.google.com/" target="_blank" rel="noopener">Google Calendar™</a>. Click the colorful umbrella with the checkmark on the right. Review permissions to run the add-on, see your calendar list, read events across your calendars and connect to the holiday service.</p>
 <details><summary>Already installed and seeing a permissions error?</summary>
 <p>If the error mentions <b>calendar.addons.execute</b> or <b>script.external_request</b>, repeat step 3 with the updated manifest, reload Calendar and reopen the add-on. Approve the new permission when prompted. If the error persists, uninstall and reinstall the add-on under <b>Deploy → Test deployments</b>, then reload Calendar.</p></details></li>
 <li><h2>Enter your starting balance</h2>
@@ -114,7 +112,8 @@ ${copyPanel('appsscript.json', manifest)}</li>
 <label id="expiryRow">Use by 31 Dec 2026 <b id="expiring"></b></label>
 <p>Try changing the opening balance to see how much more of the January trip it covers.</p>
 </aside></article>
-<footer>The add-on reads events on selected calendars and can’t change events. Your settings, including calendar selections, are saved in Apps Script user properties. Only the country code and year are sent to <a href="https://nagerholidays.com/api">Nager.Holidays</a>. <a href="https://developers.google.com/workspace/add-ons/how-tos/testing-workspace-addons">Google’s install and uninstall instructions</a></footer>
+<footer>The add-on reads events on selected calendars and can’t change events. Your settings, including calendar selections, are saved in user properties. Only the country code and year are sent to <a href="https://nagerholidays.com/api">Nager.Holidays</a>. <a href="https://developers.google.com/workspace/add-ons/how-tos/testing-workspace-addons">Google’s install and uninstall instructions</a>
+<p>Google Calendar™ is a trademark of Google LLC.</p></footer>
 </main>
 <script>
 ${calculations}

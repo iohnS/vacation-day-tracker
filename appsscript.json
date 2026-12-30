@@ -21,9 +21,16 @@
   ],
   "addOns": {
     "common": {
-      "name": "Vacation Days Tracker",
-      "logoUrl": "https://raw.githubusercontent.com/iohnS/vacation_day_extension/main/assets/vacation-tracker-logo/vacation-tracker-128.png",
+      "name": "VacaTally - Vacation Days Tracker",
+      "logoUrl": "https://vacation.iohn.se/logo.png",
+      "universalActions": [
+        {"label": "Setup guide", "openLink": "https://vacation.iohn.se/setup/"},
+        {"label": "Support", "openLink": "https://vacation.iohn.se/support/"},
+        {"label": "Privacy policy", "openLink": "https://vacation.iohn.se/privacy/"},
+        {"label": "Terms of service", "openLink": "https://vacation.iohn.se/terms/"}
+      ],
       "openLinkUrlPrefixes": [
+        "https://vacation.iohn.se/",
         "https://www.google.com/calendar/",
         "https://calendar.google.com/",
         "https://nagerholidays.com/api"
